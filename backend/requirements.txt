@@ -1,0 +1,31 @@
+# API
+fastapi
+uvicorn[standard]
+
+# Database
+sqlalchemy[asyncio]>=2.0,<3.0
+asyncpg
+alembic
+
+# Configuration and validation
+pydantic>=2.0,<3.0
+pydantic-settings
+python-dotenv
+email-validator
+
+# Authentication
+PyJWT
+pwdlib[argon2]
+
+# MCP
+mcp
+
+# AI integration
+groq
+
+# HTTP client
+httpx
+
+# Testing
+pytest
+pytest-asyncio
