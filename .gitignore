@@ -1,0 +1,112 @@
+# =========================
+# Environment & Secrets
+# =========================
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+secrets/
+credentials.json
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+*.egg
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# =========================
+# Python Testing & Linting
+# =========================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+.tox/
+
+# =========================
+# Frontend / Node.js
+# =========================
+node_modules/
+dist/
+dist-ssr/
+.next/
+out/
+.vite/
+*.tsbuildinfo
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# =========================
+# Database
+# =========================
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+postgres_data/
+pgdata/
+redis_data/
+
+# =========================
+# Docker
+# =========================
+docker-compose.override.yml
+
+# =========================
+# Logs & Temporary Files
+# =========================
+logs/
+*.log
+tmp/
+temp/
+.cache/
+*.tmp
+
+# =========================
+# IDE & Editors
+# =========================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# =========================
+# Operating System
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =========================
+# Evaluation Artifacts
+# =========================
+evals/results/raw/
+evals/results/debug/
+evals/.cache/
+
+# =========================
+# Uploaded & Generated Files
+# =========================
+uploads/
+*.zip
