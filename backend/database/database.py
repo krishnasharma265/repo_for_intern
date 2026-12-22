@@ -29,9 +29,9 @@ SessionLocal = async_sessionmaker(
 
 
 
-Base=DeclarativeBase()
-# class Base(DeclarativeBase):
-#     pass
+
+class Base(DeclarativeBase):
+    pass
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

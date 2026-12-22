@@ -1,17 +1,17 @@
-from app.models.enums import (
+from models.enums import (
     UserDiet,
     DishDiet,
     OrderStatus,
     ConfirmationStatus
 )
 
-from app.models.user import User, UserProfile
-from app.models.restaurant import Restaurant
-from app.models.dish import Dish
-from app.models.cart import Cart, CartItem
-from app.models.confirmation import OrderConfirmation
+from models.user import User, UserProfile
+from models.restaurant import Restaurant
+from models.dish import Dish
+from models.cart import Cart, CartItem
+from models.confirmation import OrderConfirmation
 
-from app.models.order import (
+from models.order import (
     Order,
     OrderItem,
     OrderStatusHistory

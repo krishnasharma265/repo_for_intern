@@ -15,8 +15,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
-from app.models.enums import DishDiet
+from database.database import Base
+from models.enums import DishDiet
 
 
 class Dish(Base):

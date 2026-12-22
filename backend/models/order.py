@@ -19,8 +19,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
-from app.models.enums import OrderStatus
+from database.database import Base
+from models.enums import OrderStatus
 
 
 class Order(Base):
