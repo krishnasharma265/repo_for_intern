@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException,APIRouter
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from database.database import engine, get_db
+from routes import auth 
 
 
 @asynccontextmanager
@@ -23,6 +24,8 @@ app = FastAPI(
     description="AI-powered food delivery and MCP platform",
     lifespan=lifespan
 )
+
+app.include_router(auth.router)
 
 
 @app.get("/")
