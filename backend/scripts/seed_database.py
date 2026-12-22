@@ -9,7 +9,7 @@ from sqlalchemy import select, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import SessionLocal, engine
+from database.database import SessionLocal, engine
 from models.restaurant import Restaurant
 from models.dish import Dish
 from models.enums import DishDiet
@@ -107,7 +107,7 @@ def prepare_dishes(data: list[dict]) -> list[dict]:
 def validate_dataset(
     restaurants: list[dict],
     dishes: list[dict]
-) -> None:
+):
 
     if not restaurants or not dishes:
         raise ValueError("Dataset cannot be empty")
@@ -169,7 +169,7 @@ async def bulk_upsert(
     db: AsyncSession,
     model,
     records: list[dict]
-) -> None:
+):
 
     for start in range(0, len(records), BATCH_SIZE):
 
@@ -178,11 +178,10 @@ async def bulk_upsert(
         stmt = insert(model).values(batch)
 
         update_columns = {
-            column.name: stmt.excluded[column.name]
+            key: stmt.excluded[key]
 
-            for column in model.__table__.columns
-
-            if column.name != "id"
+            for key in batch[0]
+            if key != "id"
         }
 
         stmt = stmt.on_conflict_do_update(
