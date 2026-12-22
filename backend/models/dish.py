@@ -28,10 +28,7 @@ class Dish(Base):
             "price > 0",
             name="ck_dish_positive_price"
         ),
-        CheckConstraint(
-            "spice_level BETWEEN 0 AND 5",
-            name="ck_dish_spice_level"
-        ),
+        
         
         CheckConstraint(
             "prep_minutes > 0",

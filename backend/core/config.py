@@ -4,7 +4,7 @@ from decimal import Decimal
 from pydantic_settings import BaseSettings,SettingsConfigDict
 
 # Base_Dir=Path(__file__).resolve().parents[3]
-load_dotenv()
+load_dotenv(override=True)
 
 
 class Settings(BaseSettings):
