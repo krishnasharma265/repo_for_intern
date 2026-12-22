@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+import fastapi
 from sqlalchemy.ext.asyncio import (
     create_async_engine,
     async_sessionmaker,
@@ -28,7 +29,7 @@ SessionLocal = async_sessionmaker(
 
 
 
-Base=DeclarativeBase
+Base=DeclarativeBase()
 # class Base(DeclarativeBase):
 #     pass
 

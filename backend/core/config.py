@@ -1,9 +1,11 @@
-from pathlib import Path
+from dotenv import load_dotenv
 from functools import lru_cache
 from decimal import Decimal
 from pydantic_settings import BaseSettings,SettingsConfigDict
 
-Base_Dir=Path(__file__).resolve().parents[3]
+# Base_Dir=Path(__file__).resolve().parents[3]
+load_dotenv()
+
 
 class Settings(BaseSettings):
 
@@ -42,15 +44,17 @@ class Settings(BaseSettings):
     # Evaluation
     EVAL_ENABLED: bool = False
 
-    model_config=SettingsConfigDict(
-        env_file=Base_Dir/".env",
-        env_file_encoding="utf-8",
-        extra="ignore"
-    )
+    # model_config=SettingsConfigDict(
+    #     env_file=Base_Dir/".env",
+    #     env_file_encoding="utf-8",
+    #     extra="ignore"
+    # )
 
 
 @lru_cache
-def get_settings():
-    return Settings
+def get_settings() -> Settings:
+    return Settings()
 
-settings=get_settings()
+
+settings = get_settings()
+
