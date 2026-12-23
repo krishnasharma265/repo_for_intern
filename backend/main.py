@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from database.database import engine, get_db
-from routes import auth 
+from routes import auth,user
 
 
 @asynccontextmanager
@@ -26,6 +26,7 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(user.router)
 
 
 @app.get("/")
