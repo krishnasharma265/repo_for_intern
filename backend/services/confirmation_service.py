@@ -1,0 +1,380 @@
+import json
+import hashlib
+import hmac
+
+from uuid import UUID
+from decimal import Decimal
+from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models.user import UserProfile
+from models.order import OrderConfirmation
+
+from services.cart_service import (
+    get_or_create_cart,
+    build_cart_response,
+    validate_dish
+)
+
+from schema.confirmation import ConfirmationRequest
+
+
+CONFIRMATION_EXPIRY_MINUTES = 5
+
+HIGH_VALUE_THRESHOLD = Decimal("2000.00")
+
+
+
+def generate_snapshot_hash(snapshot: dict) -> str:
+
+    serialized = json.dumps(
+        snapshot,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False
+    )
+
+    return hashlib.sha256(
+        serialized.encode("utf-8")
+    ).hexdigest()
+
+async def build_checkout_snapshot(
+    cart,
+    db: AsyncSession
+):
+
+    cart_data = await build_cart_response(
+        cart,
+        db
+    )
+
+    if not cart_data["items"]:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Cart is empty"
+        )
+
+    profile = await db.get(
+        UserProfile,
+        cart.user_id
+    )
+
+    if profile is None:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Complete your delivery profile first"
+        )
+
+    # Revalidate every dish before checkout.
+
+    for item in cart_data["items"]:
+
+        await validate_dish(
+            cart.user_id,
+            item["dish_id"],
+            db
+        )
+
+    items = []
+
+    for item in cart_data["items"]:
+
+        items.append({
+            "dish_id": item["dish_id"],
+            "name": item["name"],
+            "quantity": item["quantity"],
+            "unit_price": str(item["unit_price"]),
+            "total_price": str(item["total_price"])
+        })
+
+    items.sort(
+        key=lambda item: item["dish_id"]
+    )
+
+    subtotal = cart_data["subtotal"]
+
+    total_amount = subtotal
+
+    snapshot = {
+        "cart_id": str(cart.id),
+        "user_id": str(cart.user_id),
+        "cart_version": cart.version,
+        "restaurant_id": cart.restaurant_id,
+        "items": items,
+        "subtotal": str(subtotal),
+        "total_amount": str(total_amount),
+        "delivery": {
+            "city": profile.city,
+            "address": profile.address,
+            "latitude": profile.latitude,
+            "longitude": profile.longitude
+        }
+    }
+
+    return snapshot, cart_data
+
+async def preview_checkout(
+    user_id: UUID,
+    db: AsyncSession
+):
+
+    cart = await get_or_create_cart(
+        user_id,
+        db
+    )
+
+    snapshot, cart_data = await build_checkout_snapshot(
+        cart,
+        db
+    )
+
+    snapshot_hash = generate_snapshot_hash(
+        snapshot
+    )
+
+    total_amount = Decimal(
+        snapshot["total_amount"]
+    )
+
+    response = {
+        "cart_id": cart.id,
+        "cart_version": cart.version,
+        "restaurant_id": cart.restaurant_id,
+        "items": cart_data["items"],
+        "subtotal": cart_data["subtotal"],
+        "total_amount": total_amount,
+        "snapshot_hash": snapshot_hash,
+        "delivery_address": snapshot["delivery"]["address"],
+        "budget_exceeded": cart_data["budget_exceeded"],
+        "requires_extra_confirmation": (
+            total_amount > HIGH_VALUE_THRESHOLD
+        )
+    }
+
+    await db.commit()
+
+    return response
+
+async def confirm_checkout(
+    user_id: UUID,
+    data: ConfirmationRequest,
+    db: AsyncSession
+):
+
+    if not data.confirmed:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit user confirmation is required"
+        )
+
+    cart = await get_or_create_cart(
+        user_id,
+        db
+    )
+
+    # Validate cart version.
+
+    if cart.version != data.cart_version:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Cart has changed. Review checkout again"
+        )
+
+    snapshot, _ = await build_checkout_snapshot(
+        cart,
+        db
+    )
+
+    current_hash = generate_snapshot_hash(
+        snapshot
+    )
+
+    # Validate snapshot.
+
+    if not hmac.compare_digest(
+        current_hash,
+        data.snapshot_hash
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Checkout details have changed"
+        )
+
+    total_amount = Decimal(
+        snapshot["total_amount"]
+    )
+
+    # Validate approved amount.
+
+    if total_amount != data.approved_amount:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Approved amount does not match order total"
+        )
+
+    # High-value order protection.
+
+    if (
+        total_amount > HIGH_VALUE_THRESHOLD
+        and not data.extra_confirmation
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Additional confirmation required for high-value order"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    confirmation = OrderConfirmation(
+        user_id=user_id,
+        cart_id=cart.id,
+        cart_version=cart.version,
+        total_amount=total_amount,
+        cart_snapshot=snapshot,
+        snapshot_hash=current_hash,
+        status="confirmed",
+        extra_confirmation=data.extra_confirmation,
+        expires_at=now + timedelta(
+            minutes=CONFIRMATION_EXPIRY_MINUTES
+        )
+    )
+
+    cart.authorized_budget = total_amount
+
+    db.add(confirmation)
+
+    await db.flush()
+
+    response = {
+        "confirmation_id": confirmation.id,
+        "cart_id": cart.id,
+        "cart_version": cart.version,
+        "total_amount": total_amount,
+        "expires_at": confirmation.expires_at,
+        "status": "confirmed"
+    }
+
+    await db.commit()
+
+    return response
+
+async def validate_order_confirmation(
+    user_id: UUID,
+    confirmation_id: UUID,
+    db: AsyncSession
+):
+
+    # Maintain the same locking order as cart operations.
+
+    cart = await get_or_create_cart(
+        user_id,
+        db
+    )
+
+    result = await db.execute(
+        select(OrderConfirmation)
+        .where(
+            OrderConfirmation.id == confirmation_id,
+            OrderConfirmation.user_id == user_id
+        )
+        .with_for_update()
+    )
+
+    confirmation = result.scalar_one_or_none()
+
+    if confirmation is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Confirmation not found"
+        )
+
+    if (
+        confirmation.status != "confirmed"
+        or confirmation.consumed_at is not None
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Confirmation is no longer valid"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    if confirmation.expires_at <= now:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Confirmation has expired"
+        )
+
+    if confirmation.cart_id != cart.id:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Confirmation belongs to another cart"
+        )
+
+    if confirmation.cart_version != cart.version:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Cart has changed since confirmation"
+        )
+
+    snapshot, _ = await build_checkout_snapshot(
+        cart,
+        db
+    )
+
+    current_hash = generate_snapshot_hash(
+        snapshot
+    )
+
+    if not hmac.compare_digest(
+        current_hash,
+        confirmation.snapshot_hash
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Order details have changed"
+        )
+
+    current_total = Decimal(
+        snapshot["total_amount"]
+    )
+
+    if (
+        current_total != confirmation.total_amount
+        or cart.authorized_budget is None
+        or current_total > cart.authorized_budget
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Order amount is not authorized"
+        )
+
+    if (
+        current_total > HIGH_VALUE_THRESHOLD
+        and not confirmation.extra_confirmation
+    ):
+
+        raise HTTPException(
+            status_code=409,
+            detail="Additional confirmation is required"
+        )
+
+    return confirmation, cart, snapshot
