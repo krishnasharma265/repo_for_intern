@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import settings
 from database.database import engine, get_db
 from routes import auth,user
+from routers.restaurant import router as restaurant_router
+from routers.dish import router as dish_router
+
 
 
 @asynccontextmanager
@@ -27,7 +30,8 @@ app = FastAPI(
 
 app.include_router(auth.router)
 app.include_router(user.router)
-
+app.include_router(restaurant_router)
+app.include_router(dish_router)
 
 @app.get("/")
 async def root():
