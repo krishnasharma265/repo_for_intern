@@ -1,0 +1,101 @@
+from uuid import UUID
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database.database import get_db
+
+from models.user import User
+
+from services.auth_service import get_current_user
+
+from services.order_service import (
+    place_order,
+    get_order,
+    get_orders,
+    get_order_status
+)
+
+from schema.order import (
+    OrderCreate,
+    OrderResponse,
+    OrderSearch,
+    OrderListResponse,
+    OrderStatusResponse
+)
+
+
+router = APIRouter(
+    prefix="/orders",
+    tags=["Orders"]
+)
+
+
+@router.post(
+    "",
+    response_model=OrderResponse
+)
+async def create_order(
+    data: OrderCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await place_order(
+        user.id,
+        data,
+        db
+    )
+
+
+@router.get(
+    "",
+    response_model=OrderListResponse
+)
+async def order_history(
+    filters: Annotated[OrderSearch, Query()],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await get_orders(
+        user.id,
+        filters,
+        db
+    )
+
+
+@router.get(
+    "/{order_id}",
+    response_model=OrderResponse
+)
+async def order_details(
+    order_id: UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await get_order(
+        user.id,
+        order_id,
+        db
+    )
+
+
+@router.get(
+    "/{order_id}/status",
+    response_model=OrderStatusResponse
+)
+async def order_status(
+    order_id: UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await get_order_status(
+        user.id,
+        order_id,
+        db
+    )

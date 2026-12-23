@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Depends, HTTPException,APIRouter
 
@@ -11,15 +11,30 @@ from routes import auth,user
 from routes.restaurant import router as restaurant_router
 from routes.dish import router as dish_router
 from routes.cart import router as cart_router
+from routes.confirmation import router as confirmation_router
+from routes.order import router as order_router
+import asyncio
+from workers.order_simulator import run_order_simulator
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    simulator_task = asyncio.create_task(
+        run_order_simulator()
+    )
 
-    yield
+    app.state.simulator_task = simulator_task
+    try:
 
-    await engine.dispose()
+        yield
 
+    finally:
+
+        simulator_task.cancel()
+
+        with suppress(asyncio.CancelledError):
+
+            await simulator_task
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -33,6 +48,10 @@ app.include_router(user.router)
 app.include_router(restaurant_router)
 app.include_router(dish_router)
 app.include_router(cart_router)
+app.include_router(confirmation_router)
+app.include_router(order_router)
+
+
 
 @app.get("/")
 async def root():

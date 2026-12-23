@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.user import UserProfile
-from models.order import OrderConfirmation
+from models.confirmation import OrderConfirmation
 
 from services.cart_service import (
     get_or_create_cart,
