@@ -1,0 +1,7 @@
+mcp[cli]>=2,<3
+httpx
+pydantic-settings
+python-dotenv
+PyJWT[crypto]
+pytest
+pytest-asyncio
