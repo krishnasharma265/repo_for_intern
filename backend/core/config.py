@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    JWT_ISSUER: str = "twiggy-auth"
+
+    COMMERCE_TOKEN_AUDIENCE: str = "twiggy-commerce"
+    MCP_SERVICE_SECRET: str
+
+    DELEGATED_TOKEN_EXPIRE_SECONDS: int = 120
+    MCP_TOKEN_AUDIENCE: str = "twiggy-mcp"
+
+    MCP_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
 
     # AI
     GROQ_API_KEY: str = ""

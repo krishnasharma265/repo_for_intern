@@ -21,7 +21,8 @@ from services.cart_service import (
     remove_cart_item,
     clear_cart
 )
-
+from services.auth_service import require_commerce_scope
+from core.permissions import Scope
 
 router = APIRouter(
     prefix="/cart",
@@ -31,7 +32,7 @@ router = APIRouter(
 
 @router.get("", response_model=CartResponse)
 async def retrieve_cart(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CART_READ)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -44,7 +45,7 @@ async def retrieve_cart(
 @router.post("/items", response_model=CartResponse)
 async def add_item(
     data: CartItemCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CART_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -62,7 +63,7 @@ async def add_item(
 async def update_item(
     dish_id: str,
     data: CartItemUpdate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CART_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -80,7 +81,7 @@ async def update_item(
 )
 async def remove_item(
     dish_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CART_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -93,7 +94,7 @@ async def remove_item(
 
 @router.delete("", response_model=CartResponse)
 async def empty_cart(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CART_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 

@@ -1,16 +1,11 @@
 from uuid import UUID
 from typing import Annotated
-
 from fastapi import APIRouter, Depends, Query
-
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from database.database import get_db
-
 from models.user import User
-
-from services.auth_service import get_current_user
-
+from services.auth_service import require_commerce_scope,get_current_user
+from core.permissions import Scope
 from services.order_service import (
     place_order,
     get_order,
@@ -39,7 +34,7 @@ router = APIRouter(
 )
 async def create_order(
     data: OrderCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.ORDERS_CREATE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -56,7 +51,7 @@ async def create_order(
 )
 async def order_history(
     filters: Annotated[OrderSearch, Query()],
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.ORDERS_READ)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -73,7 +68,7 @@ async def order_history(
 )
 async def order_details(
     order_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.ORDERS_READ)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -90,7 +85,7 @@ async def order_details(
 )
 async def order_status(
     order_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.ORDERS_READ)),
     db: AsyncSession = Depends(get_db)
 ):
 

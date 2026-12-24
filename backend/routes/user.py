@@ -2,13 +2,10 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.database import get_db
 from models.user import User
-from services.auth_service import get_current_user
-
 from services.user_service import create_user_profile,get_user_profile,update_user_profile
-
-
 from schema.user import UserProfileCreate,UserProfileUpdate,UserProfileResponse
-
+from services.auth_service import require_commerce_scope
+from core.permissions import Scope
 
 router = APIRouter(
     prefix="/users",
@@ -19,7 +16,7 @@ router = APIRouter(
 @router.post("/me/profile",response_model=UserProfileResponse,status_code=status.HTTP_201_CREATED)
 async def create_profile(
     data: UserProfileCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.PROFILE_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -32,7 +29,7 @@ async def create_profile(
 
 @router.get("/me/profile",response_model=UserProfileResponse)
 async def get_profile(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.PROFILE_READ)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -45,7 +42,7 @@ async def get_profile(
 @router.patch("/me/profile",response_model=UserProfileResponse)
 async def update_profile(
     data: UserProfileUpdate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.PROFILE_WRITE)),
     db: AsyncSession = Depends(get_db)
 ):
 

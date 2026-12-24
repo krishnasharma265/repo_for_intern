@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     MCP_HOST: str = "127.0.0.1"
     MCP_PORT: int = 8001
     MCP_SERVER_URL: str
-
+    MCP_SERVICE_SECRET: str   
     # Commerce API
     COMMERCE_API_URL: str
     HTTP_TIMEOUT: float = 30.0
@@ -22,12 +22,12 @@ class Settings(BaseSettings):
     # Authentication
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str 
-    JWT_ISSUER: str = "twiggy"
+    JWT_ISSUER: str = "twiggy-auth"
 
     MCP_TOKEN_AUDIENCE: str = "twiggy-mcp"
     COMMERCE_TOKEN_AUDIENCE: str = "twiggy-commerce"
-
-    AUTH_SERVER_URL: str
+    MCP_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    AUTH_SERVER_URL: str = "http://127.0.0.1:8000"
 
 
 @lru_cache

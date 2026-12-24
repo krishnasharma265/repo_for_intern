@@ -19,7 +19,7 @@ class AppContext:
 async def lifespan(
     server:MCPServer
 ):
-    commerce_client=CommerceClient
+    commerce_client=CommerceClient()
 
     logger.info("Commerce Client initialized")
 

@@ -17,11 +17,12 @@ class CommerceClient:
 
     async def request(
         self,
-        method:str,
+        method: str,
         endpoint: str,
         token: str | None = None,
         params: dict | None = None,
-        data: dict | None = None
+        data: dict | None = None,
+        extra_headers: dict[str, str] | None = None
     ) -> Any:
 
         if not endpoint.startswith("/") or endpoint.startswith("//"):
@@ -31,7 +32,12 @@ class CommerceClient:
             "Accept": "application/json"
         }
 
+        if extra_headers:
+
+            headers.update(extra_headers)
+
         if token:
+
             headers["Authorization"] = f"Bearer {token}"
 
         try:
@@ -113,16 +119,18 @@ class CommerceClient:
     
     async def post(
         self,
-        endpoint:str,
+        endpoint: str,
         token: str | None = None,
-        data: dict | None = None
+        data: dict | None = None,
+        extra_headers: dict[str, str] | None = None
     ):
+
         return await self.request(
             method="POST",
             endpoint=endpoint,
             token=token,
-            data=data
-
+            data=data,
+            extra_headers=extra_headers
         )
 
     async def patch(

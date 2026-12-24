@@ -19,6 +19,9 @@ from schema.confirmation import (
     ConfirmationResponse
 )
 
+from services.auth_service import require_commerce_scope
+from core.permissions import Scope
+
 
 router = APIRouter(
     prefix="/cart",
@@ -31,7 +34,7 @@ router = APIRouter(
     response_model=CheckoutResponse
 )
 async def checkout(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.CHECKOUT_PREPARE)),
     db: AsyncSession = Depends(get_db)
 ):
 
@@ -47,7 +50,7 @@ async def checkout(
 )
 async def confirm(
     data: ConfirmationRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_commerce_scope(Scope.ORDERS_CREATE)),
     db: AsyncSession = Depends(get_db)
 ):
 

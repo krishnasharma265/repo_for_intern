@@ -3,12 +3,16 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends, status,HTTPException
-from services.auth_service import hash_password,get_current_user,create_access_token,verify_password
-from schema.auth import TokenResponse,LoginRequest,RegisterRequest
+from services.auth_service import exchange_mcp_token, hash_password,get_current_user,create_access_token,verify_password,require_commerce_scope
+from schema.auth import TokenResponse,LoginRequest,RegisterRequest,TokenExchangeRequest
 
 from starlette.concurrency import run_in_threadpool
 from schema.user import  UserResponse
 from models.user import User
+from fastapi import Header
+from core.permissions import Scope
+
+
 
 
 
@@ -78,10 +82,11 @@ async def login(
     if user is None:
         raise credentials_exception
 
-    password_true=verify_password(
-        data.password,
-        user.password_hash
-    )
+    password_true = await run_in_threadpool(
+    verify_password,
+    data.password,
+    user.password_hash
+)
 
     if  not password_true :
         raise credentials_exception
@@ -92,8 +97,31 @@ async def login(
     }
 
 @router.get("/me",response_model=UserResponse)
-async def get_user(user:User=Depends(get_current_user)):
+async def get_user(user:User=Depends(require_commerce_scope(Scope.PROFILE_READ))):
 
     return user
 
 
+@router.post(
+    "/token/exchange",
+    response_model=TokenResponse
+)
+async def token_exchange(
+    data: TokenExchangeRequest,
+
+    service_secret: str = Header(
+        alias="X-MCP-Service-Secret"
+    ),
+
+    db: AsyncSession = Depends(get_db)
+):
+
+    return await exchange_mcp_token(
+        subject_token=data.subject_token,
+
+        requested_scopes=data.scopes,
+
+        service_secret=service_secret,
+
+        db=db
+    )

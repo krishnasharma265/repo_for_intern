@@ -18,3 +18,16 @@ class TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+
+
+class TokenExchangeRequest(BaseModel):
+
+    subject_token: str = Field(
+        min_length=1,
+        max_length=8192
+    )
+
+    scopes: list[str] = Field(
+        min_length=1,
+        max_length=20
+    )

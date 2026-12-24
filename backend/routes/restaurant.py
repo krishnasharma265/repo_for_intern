@@ -26,6 +26,8 @@ from schema.dish import (
 )
 
 from services.dish_service import search_dishes
+from services.auth_service import require_commerce_scope
+from core.permissions import Scope
 
 
 
@@ -42,7 +44,7 @@ router = APIRouter(
 async def search(
     filters: Annotated[RestaurantSearch, Query()],
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user)
+    user: User = Depends(require_commerce_scope(Scope.RESTAURANTS_READ))
 ):
 
     return await search_restaurants(filters, db)
@@ -55,7 +57,7 @@ async def search(
 async def restaurant_details(
     restaurant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user)
+    user: User = Depends(require_commerce_scope(Scope.RESTAURANTS_READ))
 ):
 
     return await get_restaurant(
@@ -73,7 +75,7 @@ async def restaurant_menu(
     restaurant_id: str,
     filters: Annotated[DishSearch, Query()],
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user)
+    user: User = Depends(require_commerce_scope(Scope.MENUS_READ))
 ):
 
     await get_restaurant(restaurant_id, db)
