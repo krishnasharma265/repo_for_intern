@@ -1,13 +1,7 @@
 from fastapi import APIRouter, Depends
-
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from database.database import get_db
-
 from models.user import User
-
-from services.auth_service import get_current_user
-
 from schema.cart import (
     CartItemCreate,
     CartItemUpdate,

@@ -1,0 +1,80 @@
+from typing import Any
+from urllib.parse import quote
+
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+
+from app.lifespan import AppContext
+from app.dependencies import get_commerce_client
+
+from app.auth.permissions import Scope
+from app.auth.token_exchange import get_commerce_access_token
+
+from app.exceptions import (
+    CommerceAPIError,
+    CommerceConnectionError
+)
+
+
+def clean_params(params: dict) -> dict:
+
+    return {
+        key: value
+        for key, value in params.items()
+        if value is not None
+    }
+
+
+def encode_id(value: str) -> str:
+
+    if not value.strip() or value in {".", ".."}:
+        raise ToolError("Invalid resource ID")
+
+    return quote(value, safe="")
+
+
+async def commerce_get(
+    ctx: Context[AppContext],
+    endpoint: str,
+    scope: Scope,
+    params: dict | None = None
+) -> Any:
+
+    client = get_commerce_client(ctx)
+
+    token = await get_commerce_access_token(
+        client=client,
+        scope=scope
+    )
+
+    try:
+
+        return await client.get(
+            endpoint=endpoint,
+            token=token,
+            params=clean_params(params or {})
+        )
+
+    except CommerceAPIError as e:
+
+        messages = {
+            400: "Invalid request parameters",
+            401: "Commerce authentication failed",
+            403: "Permission denied",
+            404: "Requested resource not found",
+            422: "Invalid filter parameters",
+            429: "Too many requests"
+        }
+
+        raise ToolError(
+            messages.get(
+                e.status_code,
+                "Commerce API request failed"
+            )
+        ) from e
+
+    except CommerceConnectionError as e:
+
+        raise ToolError(
+            "Commerce API is unavailable"
+        ) from e

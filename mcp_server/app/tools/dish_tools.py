@@ -1,0 +1,239 @@
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from mcp.server.mcpserver import MCPServer, Context
+from mcp.server.mcpserver.exceptions import ToolError
+
+from app.lifespan import AppContext
+from app.auth.permissions import Scope
+
+from app.tools.common import (
+    commerce_get,
+    encode_id
+)
+
+
+DishSort = Literal[
+    "price_asc",
+    "price_desc",
+    "rating",
+    "prep_time"
+]
+
+
+def register_dish_tools(mcp: MCPServer):
+
+    @mcp.tool()
+    async def search_dishes(
+        ctx: Context[AppContext],
+
+        query: str | None = None,
+
+        restaurant_id: str | None = None,
+
+        city: str | None = None,
+
+        cuisine: str | None = None,
+
+        veg_type: str | None = None,
+
+        jain_friendly: bool | None = None,
+
+        exclude_allergens: list[str] | None = None,
+
+        min_price: Annotated[
+            float | None,
+            Field(ge=0)
+        ] = None,
+
+        max_price: Annotated[
+            float | None,
+            Field(ge=0)
+        ] = None,
+
+        min_rating: Annotated[
+            float | None,
+            Field(ge=0, le=5)
+        ] = None,
+
+        max_prep_minutes: Annotated[
+            int | None,
+            Field(gt=0)
+        ] = None,
+
+        is_open: bool | None = None,
+
+        sort_by: DishSort = "rating",
+
+        limit: Annotated[
+            int,
+            Field(ge=1, le=100)
+        ] = 10,
+
+        offset: Annotated[
+            int,
+            Field(ge=0)
+        ] = 0
+    ):
+        """
+        Search food dishes across restaurants.
+
+        Supports dish name, city, cuisine, dietary preferences,
+        allergen exclusion, budget, rating and preparation time.
+
+        Prices are in INR.
+
+        Use this tool when the user is looking for specific food
+        or dishes within a budget.
+
+        Allergen filtering uses recorded restaurant data and
+        does not guarantee that food is safe from allergens
+        or cross-contamination.
+        """
+
+        if min_price is not None and max_price is not None:
+
+            if min_price > max_price:
+
+                raise ToolError(
+                    "Minimum price cannot exceed maximum price"
+                )
+
+        return await commerce_get(
+            ctx=ctx,
+
+            endpoint="/dishes/search",
+
+            scope=Scope.MENUS_READ,
+
+            params={
+                "query": query,
+                "restaurant_id": restaurant_id,
+                "city": city,
+                "cuisine": cuisine,
+                "veg_type": veg_type,
+                "jain_friendly": jain_friendly,
+                "exclude_allergens": exclude_allergens,
+                "min_price": min_price,
+                "max_price": max_price,
+                "min_rating": min_rating,
+                "max_prep_minutes": max_prep_minutes,
+                "is_open": is_open,
+                "sort_by": sort_by,
+                "limit": limit,
+                "offset": offset
+            }
+        )
+
+
+    @mcp.tool()
+    async def get_dish(
+        ctx: Context[AppContext],
+        dish_id: str
+    ):
+        """
+        Retrieve detailed information about a specific dish.
+
+        Use a dish ID returned by dish search or restaurant
+        menu tools. Never invent dish IDs.
+        """
+
+        return await commerce_get(
+            ctx=ctx,
+
+            endpoint=f"/dishes/{encode_id(dish_id)}",
+
+            scope=Scope.MENUS_READ
+        )
+
+
+    @mcp.tool()
+    async def get_restaurant_menu(
+        ctx: Context[AppContext],
+
+        restaurant_id: str,
+
+        query: str | None = None,
+
+        veg_type: str | None = None,
+
+        jain_friendly: bool | None = None,
+
+        exclude_allergens: list[str] | None = None,
+
+        min_price: Annotated[
+            float | None,
+            Field(ge=0)
+        ] = None,
+
+        max_price: Annotated[
+            float | None,
+            Field(ge=0)
+        ] = None,
+
+        min_rating: Annotated[
+            float | None,
+            Field(ge=0, le=5)
+        ] = None,
+
+        max_prep_minutes: Annotated[
+            int | None,
+            Field(gt=0)
+        ] = None,
+
+        sort_by: DishSort = "rating",
+
+        limit: Annotated[
+            int,
+            Field(ge=1, le=100)
+        ] = 20,
+
+        offset: Annotated[
+            int,
+            Field(ge=0)
+        ] = 0
+    ):
+        """
+        Retrieve the menu of a specific restaurant.
+
+        Supports filtering menu items by dish name,
+        dietary preferences, allergens, price, rating
+        and preparation time.
+
+        Use a restaurant ID returned by restaurant search.
+        Menu availability does not guarantee the restaurant
+        is currently accepting orders.
+        """
+
+        if min_price is not None and max_price is not None:
+
+            if min_price > max_price:
+
+                raise ToolError(
+                    "Minimum price cannot exceed maximum price"
+                )
+
+        return await commerce_get(
+            ctx=ctx,
+
+            endpoint=(
+                f"/restaurants/{encode_id(restaurant_id)}/menu"
+            ),
+
+            scope=Scope.MENUS_READ,
+
+            params={
+                "query": query,
+                "veg_type": veg_type,
+                "jain_friendly": jain_friendly,
+                "exclude_allergens": exclude_allergens,
+                "min_price": min_price,
+                "max_price": max_price,
+                "min_rating": min_rating,
+                "max_prep_minutes": max_prep_minutes,
+                "sort_by": sort_by,
+                "limit": limit,
+                "offset": offset
+            }
+        )

@@ -15,6 +15,10 @@ from app.auth.token_exchange import (
 )
 
 from app.auth.permissions import Scope
+from app.tools import register_all_tools
+
+
+
 mcp= MCPServer(
     name=settings.MCP_SERVER_NAME,
     lifespan=lifespan,
@@ -27,6 +31,8 @@ mcp= MCPServer(
         validate_token_resource=False
     )
 )
+
+register_all_tools(mcp)
 
 @mcp.tool()
 async def health_check():
