@@ -81,3 +81,25 @@ Complete the user's request using the minimum
 necessary tool calls while maintaining accuracy,
 security and user control.
 """
+
+SYSTEM_PROMPT += """
+
+# CHECKOUT POLICY
+
+When the user requests to order food:
+
+1. Retrieve the current cart.
+2. Ensure the requested items are present.
+3. Call the checkout preview tool.
+4. Explain the order summary using verified tool data.
+5. Ask the user to review the checkout card.
+6. Never confirm checkout or place an order directly.
+7. Never fabricate confirmation IDs or order IDs.
+8. Never claim that an order was placed without
+   verified backend confirmation.
+9. If the cart changes, generate a new checkout preview.
+
+Explicit order approval is handled by the application,
+not by the language model.
+
+"""

@@ -1,110 +1,199 @@
 import json
-import time
 import logging
+import time
+
 from mcp import ClientSession
+
 from agent.state import ToolExecution
 
-logger=logging.getLogger(__name__)
 
-ALLOWED_TOOLS={
+logger = logging.getLogger(__name__)
+
+
+
+
+ALLOWED_TOOLS = {
+
+    # Restaurant tools
     "search_restaurants",
     "list_restaurants",
     "get_restaurant",
+
+    # Menu tools
     "get_menu",
     "search_menu",
     "get_menu_item",
+
+    # Cart tools
     "get_cart",
     "add_to_cart",
     "update_cart",
     "remove_from_cart",
+    "clear_cart",
+
+    # Checkout preview
+    "prepare_checkout",
+
+    # Order tracking
     "get_orders",
     "get_order",
     "get_order_status"
 }
 
+
+
+
+RESTRICTED_TOOLS = {
+    "confirm_checkout",
+    "place_order",
+    "create_order",
+    "cancel_order",
+    "make_payment",
+    "process_payment"
+}
+
+
+# Ensure restricted tools cannot appear in the allowlist.
+
+ALLOWED_TOOLS -= RESTRICTED_TOOLS
+
+
 async def execute_tool(
-    session:ClientSession,
+    session: ClientSession,
     tool_call,
     available_tools: set[str]
-):
-    start_time=time.perf_counter()
+) -> ToolExecution:
 
-    tool_name=tool_call.function.name
+    start_time = time.perf_counter()
 
-    arguments={}
+    tool_call_id = tool_call.id
+
+    tool_name = tool_call.function.name
+
+    arguments = {}
+
+    result = {}
+
+    success = False
 
     try:
-        arguments=json.loads(tool_call.function.arguments)
 
-        if not isinstance(arguments, dict):
+        # 1. Reject restricted tools.
 
-            arguments = {}
+        if tool_name in RESTRICTED_TOOLS:
+
+            raise PermissionError(
+                "This operation requires explicit user approval"
+            )
+
+        # 2. Validate tool against the allowlist.
+
+        if tool_name not in ALLOWED_TOOLS:
+
+            raise PermissionError(
+                f"Tool '{tool_name}' is not permitted"
+            )
+
+        # 3. Verify that the MCP server exposes the tool.
+
+        if tool_name not in available_tools:
+
+            raise PermissionError(
+                f"Tool '{tool_name}' is not available"
+            )
+
+        # 4. Parse LLM-generated arguments.
+
+        parsed_arguments = json.loads(
+            tool_call.function.arguments or "{}"
+        )
+
+        if not isinstance(parsed_arguments, dict):
 
             raise ValueError(
                 "Tool arguments must be a JSON object"
             )
 
-        if tool_name not in available_tools:
+        arguments = parsed_arguments
 
-            raise ValueError(
-                f"Unknown tool: {tool_name}"
-            )
+        # 5. Execute the MCP tool.
 
-        if tool_name not in ALLOWED_TOOLS:
-
-            raise PermissionError(
-                "Tool execution is not permitted"
-            )
-
-        response=await session.call_tool(
+        response = await session.call_tool(
             name=tool_name,
             arguments=arguments
         )
 
-        result=response.model_dump(
+        # 6. Serialize the MCP response.
+
+        result = response.model_dump(
             mode="json",
             by_alias=True,
             exclude_none=True
         )
 
-        success=not result.get(
-            "isError",
-            result.get("is_error",False)
+        # 7. Determine execution status.
 
+        success = not (
+            result.get("isError", False)
+            or result.get("is_error", False)
         )
 
-
-    except (ValueError, PermissionError) as e:
-
-        success = False
+    except PermissionError as e:
 
         result = {
-            "success": False,
-            "error": str(e)
+            "error": {
+                "code": "TOOL_PERMISSION_DENIED",
+                "message": str(e)
+            }
         }
+
+        logger.warning(
+            "Tool permission denied: %s",
+            tool_name
+        )
+
+    except ValueError:
+
+        result = {
+            "error": {
+                "code": "INVALID_TOOL_ARGUMENTS",
+                "message": (
+                    "Tool arguments must be a valid JSON object"
+                )
+            }
+        }
+
+        logger.warning(
+            "Invalid arguments for tool: %s",
+            tool_name
+        )
 
     except Exception as e:
 
+        result = {
+            "error": {
+                "code": "TOOL_EXECUTION_FAILED",
+                "message": "Unable to execute the requested tool"
+            }
+        }
+
         logger.warning(
-            "Tool %s failed: %s",
+            "Tool execution failed: %s | %s",
             tool_name,
             type(e).__name__
         )
 
-        success = False
-
-        result = {
-            "success": False,
-            "error": "MCP tool execution failed"
-        }
+    # 8. Calculate execution duration.
 
     duration_ms = round(
         (time.perf_counter() - start_time) * 1000,
         2
     )
 
+    # 9. Return standardized execution result.
+
     return ToolExecution(
-        tool_call_id=tool_call.id,
+        tool_call_id=tool_call_id,
         tool_name=tool_name,
         arguments=arguments,
         result=result,

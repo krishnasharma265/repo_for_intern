@@ -204,7 +204,7 @@ async def place_order(
             delivery_city=(
                 snapshot["delivery"]["city"]
             ),
-            eta_minutes=eta_minutes,
+            estimated_delivery_minutes=eta_minutes,
             constraints_snapshot=constraints_snapshot
         )
 
@@ -411,6 +411,6 @@ async def get_order_status(
     return {
         "order_id": order.id,
         "status": order.status,
-        "eta_minutes": order.eta_minutes,
+        "eta_minutes": order.estimated_delivery_minutes,
         "history": history
     }

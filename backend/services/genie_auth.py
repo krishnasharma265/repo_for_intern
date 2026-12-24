@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from jose import jwt, JWTError
+import jwt
+from jwt.exceptions import InvalidTokenError
 
 from fastapi import Depends, HTTPException
 from fastapi.security import (
@@ -39,10 +40,7 @@ async def get_genie_user(
             audience=settings.MCP_TOKEN_AUDIENCE,
             issuer=settings.JWT_ISSUER,
             options={
-                "require_exp": True,
-                "require_sub": True,
-                "require_aud": True,
-                "require_iss": True
+                "require": ["exp", "sub", "aud", "iss"]
             }
         )
 
@@ -51,8 +49,7 @@ async def get_genie_user(
 
         user_id = UUID(payload["sub"])
 
-    except (JWTError, ValueError, KeyError):
-
+    except (InvalidTokenError, ValueError, KeyError):
         raise credentials_exception
 
     result = await db.execute(

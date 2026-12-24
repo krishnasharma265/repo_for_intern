@@ -6,25 +6,52 @@ from config import settings
 from agent.state import AgentState
 from agent.prompts import SYSTEM_PROMPT
 
+from agent.events import (
+    EventCallback,
+    emit_event
+)
+
 from agent.tool_executor import (
     execute_tool,
     ALLOWED_TOOLS
 )
 
-from llm.provider import generate_response
+from agent.checkout import extract_checkout_preview
+
+from llm.provider import (
+    generate_response,
+    generate_streaming_response
+)
 
 from mcp_client.client import get_mcp_session
 from mcp_client.adapter import get_llm_tools
+from agent.cart import CART_MUTATION_TOOLS,handle_cart_event
 
 
 logger = logging.getLogger(__name__)
 
 
+CART_MUTATION_TOOLS = {
+    "add_to_cart",
+    "update_cart",
+    "remove_from_cart",
+    "clear_cart"
+}
+
+
+CHECKOUT_PREVIEW_TOOLS = {
+    "prepare_checkout"
+}
+
+
 async def run_agent(
     user_message: str,
     access_token: str,
-    history: list[dict] | None = None
+    history: list[dict] | None = None,
+    on_event: EventCallback | None = None
 ) -> AgentState:
+
+    # 1. Initialize agent state
 
     state = AgentState(
         user_message=user_message,
@@ -45,19 +72,28 @@ async def run_agent(
 
     state.status = "running"
 
+    await emit_event(
+        on_event,
+        "agent.started",
+        {
+            "execution_id": state.execution_id
+        }
+    )
+
     try:
+
+        # 2. Initialize authenticated MCP session
 
         async with get_mcp_session(
             access_token
         ) as session:
 
-            
+            # 3. Discover permitted MCP tools
+
             state.available_tools = await get_llm_tools(
                 session=session,
                 allowed_tools=ALLOWED_TOOLS
             )
-
-            
 
             available_tool_names = {
                 tool["function"]["name"]
@@ -66,27 +102,56 @@ async def run_agent(
 
             if not available_tool_names:
 
-                state.status = "failed"
-
-                state.error = (
-                    "No permitted MCP tools are available"
+                raise RuntimeError(
+                    "No permitted MCP tools available"
                 )
 
-                return state
+            # 4. Start agent execution loop
 
             for iteration in range(
                 state.max_iterations
             ):
 
                 state.iteration = iteration + 1
-                try:
+
+                await emit_event(
+                    on_event,
+                    "agent.thinking",
+                    {
+                        "iteration": state.iteration,
+                        "message": "Processing your request"
+                    }
+                )
+
+                # 5. Generate LLM response
+
+                if on_event is not None:
+
+                    async def on_text(delta: str):
+
+                        await emit_event(
+                            on_event,
+                            "response.delta",
+                            {
+                                "content": delta,
+                                "iteration": state.iteration
+                            }
+                        )
+
+                    response = await generate_streaming_response(
+                        messages=state.messages,
+                        tools=state.available_tools,
+                        on_text=on_text
+                    )
+
+                else:
+
                     response = await generate_response(
                         messages=state.messages,
                         tools=state.available_tools
                     )
-                except Exception as e:
-                    return str(e)
-            
+
+                # 6. Construct assistant message
 
                 assistant_message = {
                     "role": "assistant",
@@ -113,7 +178,7 @@ async def run_agent(
                     assistant_message
                 )
 
-                # No tools requested: final response
+                # 7. Return final assistant response
 
                 if not response.tool_calls:
 
@@ -124,17 +189,65 @@ async def run_agent(
 
                     state.status = "completed"
 
+                    await emit_event(
+                        on_event,
+                        "response.completed",
+                        {
+                            "content": state.final_response
+                        }
+                    )
+
                     return state
 
-                # Execute requested tools sequentially
+                # 8. Notify frontend about intermediate response
+
+                await emit_event(
+                    on_event,
+                    "response.intermediate",
+                    {
+                        "iteration": state.iteration
+                    }
+                )
+
+                # 9. Execute requested MCP tools
 
                 for tool_call in response.tool_calls:
+
+                    tool_name = tool_call.function.name
+
+                    await emit_event(
+                        on_event,
+                        "tool.started",
+                        {
+                            "tool_call_id": tool_call.id,
+                            "tool_name": tool_name
+                        }
+                    )
+
+                    # Invalidate checkout before attempting
+                    # any cart mutation.
+
+                    if tool_name in CART_MUTATION_TOOLS:
+
+                        await emit_event(
+                            on_event,
+                            "checkout.invalidated",
+                            {
+                                "reason": "cart_mutation_attempted",
+                                "source": tool_name,
+                                "message": (
+                                    "Please review checkout again."
+                                )
+                            }
+                        )
 
                     execution = await execute_tool(
                         session=session,
                         tool_call=tool_call,
                         available_tools=available_tool_names
                     )
+
+                    # 10. Store tool execution
 
                     state.tool_executions.append(
                         execution
@@ -151,6 +264,74 @@ async def run_agent(
                         )
                     })
 
+                    await emit_event(
+                        on_event,
+                        "tool.completed",
+                        {
+                            "tool_call_id": (
+                                execution.tool_call_id
+                            ),
+                            "tool_name": (
+                                execution.tool_name
+                            ),
+                            "success": execution.success,
+                            "duration_ms": (
+                                execution.duration_ms
+                            )
+                        }
+                    )
+
+                    # 11. Handle checkout preparation
+
+                    if (
+                        tool_name in CHECKOUT_PREVIEW_TOOLS
+                        and execution.success
+                    ):
+
+                        try:
+
+                            checkout = extract_checkout_preview(
+                                execution.result
+                            )
+
+                            await emit_event(
+                                on_event,
+                                "checkout.prepared",
+                                {
+                                    **checkout.model_dump(
+                                        mode="json"
+                                    ),
+                                    "requires_confirmation": True
+                                }
+                            )
+
+                        except ValueError as e:
+
+                            logger.warning(
+                                "Checkout extraction failed: %s",
+                                type(e).__name__
+                            )
+
+                            await emit_event(
+                                on_event,
+                                "checkout.error",
+                                {
+                                    "message": (
+                                        "Unable to prepare "
+                                        "checkout summary"
+                                    )
+                                }
+                            )
+
+                    # 12. Notify frontend about cart changes
+
+                    await handle_cart_event(
+                        execution=execution,
+                        on_event=on_event
+                    )
+
+            # 13. Handle maximum iteration limit
+
             state.status = "iteration_limit"
 
             state.final_response = (
@@ -159,9 +340,19 @@ async def run_agent(
                 "Please check your cart before retrying."
             )
 
+            await emit_event(
+                on_event,
+                "response.completed",
+                {
+                    "content": state.final_response
+                }
+            )
+
             return state
 
     except Exception as e:
+
+        # 14. Handle unexpected execution errors
 
         logger.warning(
             "Agent execution failed: %s",
@@ -173,8 +364,17 @@ async def run_agent(
         state.error = "Agent execution failed"
 
         state.final_response = (
-            "I encountered a problem while processing "
-            "your request. Please try again."
+            "Something went wrong while processing "
+            "your request. Please check your cart "
+            "before retrying."
+        )
+
+        await emit_event(
+            on_event,
+            "agent.error",
+            {
+                "message": state.error
+            }
         )
 
         return state

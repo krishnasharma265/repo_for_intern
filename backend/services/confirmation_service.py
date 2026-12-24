@@ -21,7 +21,7 @@ from services.cart_service import (
 )
 
 from schema.confirmation import ConfirmationRequest
-
+from models.enums import ConfirmationStatus
 
 CONFIRMATION_EXPIRY_MINUTES = 5
 
@@ -236,6 +236,8 @@ async def confirm_checkout(
 
     now = datetime.now(timezone.utc)
 
+    requires_extra = total_amount > HIGH_VALUE_THRESHOLD
+
     confirmation = OrderConfirmation(
         user_id=user_id,
         cart_id=cart.id,
@@ -243,8 +245,16 @@ async def confirm_checkout(
         total_amount=total_amount,
         cart_snapshot=snapshot,
         snapshot_hash=current_hash,
-        status="confirmed",
-        extra_confirmation=data.extra_confirmation,
+        status=ConfirmationStatus.CONFIRMED,
+
+        requires_extra_confirmation=requires_extra,
+
+        extra_confirmed_at=(
+            now
+            if requires_extra and data.extra_confirmation
+            else None
+        ),
+
         expires_at=now + timedelta(
             minutes=CONFIRMATION_EXPIRY_MINUTES
         )
@@ -301,7 +311,7 @@ async def validate_order_confirmation(
         )
 
     if (
-        confirmation.status != "confirmed"
+        confirmation.status != ConfirmationStatus.CONFIRMED
         or confirmation.consumed_at is not None
     ):
 
@@ -333,6 +343,12 @@ async def validate_order_confirmation(
             detail="Cart has changed since confirmation"
         )
 
+    await lock_checkout_data(
+        user_id=user_id,
+        cart=cart,
+        db=db
+    )
+    
     snapshot, _ = await build_checkout_snapshot(
         cart,
         db
@@ -368,8 +384,11 @@ async def validate_order_confirmation(
         )
 
     if (
-        current_total > HIGH_VALUE_THRESHOLD
-        and not confirmation.extra_confirmation
+        (
+            confirmation.requires_extra_confirmation
+            or current_total > HIGH_VALUE_THRESHOLD
+        )
+        and confirmation.extra_confirmed_at is None
     ):
 
         raise HTTPException(
