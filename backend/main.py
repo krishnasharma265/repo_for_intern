@@ -15,6 +15,7 @@ from routes.confirmation import router as confirmation_router
 from routes.order import router as order_router
 import asyncio
 from workers.order_simulator import run_order_simulator
+from routes.genie import router as genie_router
 
 
 @asynccontextmanager
@@ -50,6 +51,7 @@ app.include_router(dish_router)
 app.include_router(cart_router)
 app.include_router(confirmation_router)
 app.include_router(order_router)
+app.include_router(genie_router)
 
 
 

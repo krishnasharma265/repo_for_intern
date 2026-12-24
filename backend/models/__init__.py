@@ -17,6 +17,8 @@ from models.order import (
     OrderStatusHistory
 )
 
+from models.genie_session import GenieSession
+from models.genie_message import GenieMessage
 
 __all__ = [
     "UserDiet",
