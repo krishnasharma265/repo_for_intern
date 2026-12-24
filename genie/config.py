@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
 
-load_dotenv()
+load_dotenv(override=True)
 
 
 class GenieSettings(BaseSettings):
@@ -13,6 +13,7 @@ class GenieSettings(BaseSettings):
     LLM_MODEL: str = "openai/gpt-oss-120b"
 
     MCP_SERVER_URL: str
+    COMMERCE_API_URL: str = "http://127.0.0.1:8000"
 
     MAX_AGENT_ITERATIONS: int = 10
 

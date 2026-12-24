@@ -1,3 +1,5 @@
+from typing import Literal
+from core.config import settings
 from database.database import get_db
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -68,6 +70,7 @@ async def register_user(
 @router.post("/login",response_model=TokenResponse)
 async def login(
     data:LoginRequest,
+    target: Literal["commerce", "mcp"] = "commerce",
     db:AsyncSession=Depends(get_db)
 ):
     result=await db.execute(select(User).where(User.email==data.email.lower()))
@@ -92,7 +95,10 @@ async def login(
         raise credentials_exception
 
     return {
-        "access_token": create_access_token(user.id),
+        "access_token": create_access_token(
+            user.id,
+            audience=settings.MCP_TOKEN_AUDIENCE if target == "mcp" else settings.COMMERCE_TOKEN_AUDIENCE,
+        ),
         "token_type": "bearer"
     }
 

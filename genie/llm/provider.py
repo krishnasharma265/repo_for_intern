@@ -1,6 +1,6 @@
 from groq import AsyncGroq
 
-from genie.config import settings
+from config import settings
 
 
 client = AsyncGroq(
