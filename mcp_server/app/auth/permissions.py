@@ -19,6 +19,10 @@ class Scope(StrEnum):
 
     ORDERS_CANCEL = "orders:cancel"
 
+    PROFILE_READ = "profile:read"
+
+    PROFILE_WRITE = "profile:write"
+
 
 SUPPORTED_SCOPES = frozenset(
     scope.value for scope in Scope

@@ -73,7 +73,7 @@ async def commerce_whoami(
 
     token = await get_commerce_access_token(
         client=client,
-        scope=Scope.CART_READ
+        scope=Scope.PROFILE_READ
     )
 
     return await client.get(

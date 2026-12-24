@@ -27,17 +27,20 @@ def clean_params(params: dict) -> dict:
 
 def encode_id(value: str) -> str:
 
-    if not value.strip() or value in {".", ".."}:
+    if not value.strip() or value in {".", ".."} or any(c in value for c in "/\\%?#"):
         raise ToolError("Invalid resource ID")
 
     return quote(value, safe="")
 
 
-async def commerce_get(
+async def commerce_request(
     ctx: Context[AppContext],
     endpoint: str,
     scope: Scope,
-    params: dict | None = None
+    params: dict | None = None,
+    *,
+    method: str = "GET",
+    data: dict | None = None
 ) -> Any:
 
     client = get_commerce_client(ctx)
@@ -49,10 +52,12 @@ async def commerce_get(
 
     try:
 
-        return await client.get(
+        return await client.request(
+            method=method,
             endpoint=endpoint,
             token=token,
-            params=clean_params(params or {})
+            params=clean_params(params or {}),
+            data=data
         )
 
     except CommerceAPIError as e:
@@ -62,6 +67,7 @@ async def commerce_get(
             401: "Commerce authentication failed",
             403: "Permission denied",
             404: "Requested resource not found",
+            409: "Request conflicts with current cart or order state; refresh and review",
             422: "Invalid filter parameters",
             429: "Too many requests"
         }
@@ -76,5 +82,8 @@ async def commerce_get(
     except CommerceConnectionError as e:
 
         raise ToolError(
-            "Commerce API is unavailable"
+            "Commerce API unavailable; for writes, check current state before retrying"
         ) from e
+
+async def commerce_get(ctx: Context[AppContext], endpoint: str, scope: Scope, params: dict | None = None) -> Any:
+    return await commerce_request(ctx, endpoint, scope, params)
