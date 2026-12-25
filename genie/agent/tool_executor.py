@@ -2,7 +2,10 @@ import json
 import logging
 import time
 
+from jsonschema import ValidationError, validate
 from mcp import ClientSession
+
+from agent.cart import CART_MUTATION_TOOLS
 
 from agent.state import ToolExecution
 
@@ -16,23 +19,19 @@ ALLOWED_TOOLS = {
 
     # Restaurant tools
     "search_restaurants",
-    "list_restaurants",
     "get_restaurant",
 
     # Menu tools
-    "get_menu",
-    "search_menu",
-    "get_menu_item",
+    "get_restaurant_menu",
+    "search_dishes",
+    "get_dish",
 
     # Cart tools
     "get_cart",
-    "add_to_cart",
-    "update_cart",
-    "remove_from_cart",
-    "clear_cart",
+    *CART_MUTATION_TOOLS,
 
     # Checkout preview
-    "prepare_checkout",
+    "preview_checkout",
 
     # Order tracking
     "get_orders",
@@ -61,7 +60,7 @@ ALLOWED_TOOLS -= RESTRICTED_TOOLS
 async def execute_tool(
     session: ClientSession,
     tool_call,
-    available_tools: set[str]
+    available_tools: dict[str, dict]
 ) -> ToolExecution:
 
     start_time = time.perf_counter()
@@ -114,6 +113,11 @@ async def execute_tool(
                 "Tool arguments must be a JSON object"
             )
 
+        schema = available_tools[tool_name]
+        # All registered Genie tools use fixed named parameters.
+        if set(parsed_arguments) - schema.get("properties", {}).keys():
+            raise ValueError("Unknown tool argument")
+        validate(parsed_arguments, schema)
         arguments = parsed_arguments
 
         # 5. Execute the MCP tool.
@@ -152,13 +156,13 @@ async def execute_tool(
             tool_name
         )
 
-    except ValueError:
+    except (ValueError, ValidationError):
 
         result = {
             "error": {
                 "code": "INVALID_TOOL_ARGUMENTS",
                 "message": (
-                    "Tool arguments must be a valid JSON object"
+                    "Arguments must match the tool schema"
                 )
             }
         }

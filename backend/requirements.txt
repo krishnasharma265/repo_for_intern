@@ -19,6 +19,7 @@ pwdlib[argon2]
 
 # MCP
 mcp
+jsonschema>=4,<5
 
 # AI integration
 groq

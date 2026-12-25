@@ -102,6 +102,10 @@ class Order(Base):
         nullable=False
     )
 
+    @property
+    def eta_minutes(self) -> int:
+        return self.estimated_delivery_minutes
+
     constraints_snapshot: Mapped[dict] = mapped_column(
         JSONB,
         nullable=False

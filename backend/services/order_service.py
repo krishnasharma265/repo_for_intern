@@ -20,7 +20,6 @@ from models.user import User, UserProfile
 
 from models.dish import Dish
 
-from models.restaurant import Restaurant
 
 from models.enums import (
     OrderStatus,
@@ -37,43 +36,6 @@ from services.confirmation_service import (
     validate_order_confirmation
 )
 
-
-async def lock_checkout_data(
-    user_id: UUID,
-    cart,
-    db: AsyncSession
-):
-
-    await db.execute(
-        select(UserProfile)
-        .where(UserProfile.user_id == user_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-
-    if cart.restaurant_id is not None:
-
-        await db.execute(
-            select(Restaurant)
-            .where(
-                Restaurant.id == cart.restaurant_id
-            )
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-
-    dish_ids = (
-        select(CartItem.dish_id)
-        .where(CartItem.cart_id == cart.id)
-    )
-
-    await db.execute(
-        select(Dish)
-        .where(Dish.id.in_(dish_ids))
-        .order_by(Dish.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
 
 async def get_order_by_confirmation(
     user_id: UUID,
@@ -411,6 +373,6 @@ async def get_order_status(
     return {
         "order_id": order.id,
         "status": order.status,
-        "eta_minutes": order.estimated_delivery_minutes,
+        "eta_minutes": order.eta_minutes,
         "history": history
     }

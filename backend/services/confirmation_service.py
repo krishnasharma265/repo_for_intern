@@ -11,6 +11,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.cart import CartItem
+from models.dish import Dish
+from models.restaurant import Restaurant
 from models.user import UserProfile
 from models.confirmation import OrderConfirmation
 
@@ -279,6 +282,43 @@ async def confirm_checkout(
 
     return response
 
+async def lock_checkout_data(
+    user_id: UUID,
+    cart,
+    db: AsyncSession
+):
+
+    await db.execute(
+        select(UserProfile)
+        .where(UserProfile.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    if cart.restaurant_id is not None:
+
+        await db.execute(
+            select(Restaurant)
+            .where(
+                Restaurant.id == cart.restaurant_id
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    dish_ids = (
+        select(CartItem.dish_id)
+        .where(CartItem.cart_id == cart.id)
+    )
+
+    await db.execute(
+        select(Dish)
+        .where(Dish.id.in_(dish_ids))
+        .order_by(Dish.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
 async def validate_order_confirmation(
     user_id: UUID,
     confirmation_id: UUID,
@@ -318,15 +358,6 @@ async def validate_order_confirmation(
         raise HTTPException(
             status_code=409,
             detail="Confirmation is no longer valid"
-        )
-
-    now = datetime.now(timezone.utc)
-
-    if confirmation.expires_at <= now:
-
-        raise HTTPException(
-            status_code=409,
-            detail="Confirmation has expired"
         )
 
     if confirmation.cart_id != cart.id:
@@ -394,6 +425,16 @@ async def validate_order_confirmation(
         raise HTTPException(
             status_code=409,
             detail="Additional confirmation is required"
+        )
+
+    # A lock wait may outlast the approval window. Check after revalidation.
+    now = datetime.now(timezone.utc)
+
+    if confirmation.expires_at <= now:
+
+        raise HTTPException(
+            status_code=409,
+            detail="Confirmation has expired"
         )
 
     return confirmation, cart, snapshot

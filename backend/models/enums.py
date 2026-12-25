@@ -25,6 +25,7 @@ class OrderStatus(str, Enum):
 
 class ConfirmationStatus(str, Enum):
     PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
     CONSUMED = "CONSUMED"
     EXPIRED = "EXPIRED"
     INVALIDATED = "INVALIDATED"

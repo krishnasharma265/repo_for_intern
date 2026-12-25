@@ -28,7 +28,10 @@ def register_dish_tools(mcp: MCPServer):
     async def search_dishes(
         ctx: Context[AppContext],
 
-        query: str | None = None,
+        query: Annotated[
+            str | None,
+            Field(max_length=150, description="Dish name substring only. For dietary requests use veg_type.")
+        ] = None,
 
         restaurant_id: str | None = None,
 
@@ -36,11 +39,14 @@ def register_dish_tools(mcp: MCPServer):
 
         cuisine: str | None = None,
 
-        veg_type: str | None = None,
+        veg_type: Annotated[
+            Literal["veg", "egg", "nonveg"] | None,
+            Field(description="Dietary filter. Use veg for vegetarian, egg for egg dishes, nonveg for non-vegetarian.")
+        ] = None,
 
         jain_friendly: bool | None = None,
 
-        exclude_allergens: list[str] | None = None,
+        exclude_allergens: Annotated[list[str] | None, Field(max_length=30)] = None,
 
         min_price: Annotated[
             float | None,
@@ -49,7 +55,7 @@ def register_dish_tools(mcp: MCPServer):
 
         max_price: Annotated[
             float | None,
-            Field(ge=0)
+            Field(gt=0, description="Inclusive maximum price in INR")
         ] = None,
 
         min_rating: Annotated[
@@ -154,13 +160,19 @@ def register_dish_tools(mcp: MCPServer):
 
         restaurant_id: str,
 
-        query: str | None = None,
+        query: Annotated[
+            str | None,
+            Field(max_length=150, description="Dish name substring only. For dietary requests use veg_type.")
+        ] = None,
 
-        veg_type: str | None = None,
+        veg_type: Annotated[
+            Literal["veg", "egg", "nonveg"] | None,
+            Field(description="Dietary filter. Use veg for vegetarian, egg for egg dishes, nonveg for non-vegetarian.")
+        ] = None,
 
         jain_friendly: bool | None = None,
 
-        exclude_allergens: list[str] | None = None,
+        exclude_allergens: Annotated[list[str] | None, Field(max_length=30)] = None,
 
         min_price: Annotated[
             float | None,
@@ -169,7 +181,7 @@ def register_dish_tools(mcp: MCPServer):
 
         max_price: Annotated[
             float | None,
-            Field(ge=0)
+            Field(gt=0, description="Inclusive maximum price in INR")
         ] = None,
 
         min_rating: Annotated[

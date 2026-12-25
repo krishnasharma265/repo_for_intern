@@ -1,0 +1,10 @@
+# Genie web engineering rules
+
+Follow [root instructions](../AGENTS.md). Phase 6.1 defines the design only. Start implementation when authorized for the relevant [phase](../docs/frontend/PLAN.md). Preserve existing work. Leave Commerce, Genie, MCP, migrations and authentication contracts untouched unless explicitly authorized.
+
+- Read [requirements](../docs/frontend/REQUIREMENTS.md), [architecture](../docs/frontend/ARCHITECTURE.md), [UI](../docs/frontend/UI_DESIGN.md), [integration](../docs/frontend/INTEGRATION.md) and [tests](../docs/frontend/TESTING.md). Check mounted routes, schemas, services and emitters whenever contracts diverge. Record gaps.
+- Use React, strict TypeScript, Vite, Tailwind CSS, React Router, Zustand, native fetch, Lucide React and React Markdown. Keep new dependencies justified. Narrow unknown wire values before use. Preserve snake_case on the wire and decimal strings through approval. Use discriminated unions and exhaustive handling for known events.
+- Name components in PascalCase and hooks useSomething. Prefer semantic elements, labeled controls and visible keyboard focus. Keep common components independent of features. Localize temporary UI state. Use focused store selectors and clear account state on identity change.
+- Keep network calls inside typed client modules. Use fixed same-origin paths, audience-specific credentials and cancellable reads. Never expose service keys, log payloads, persist passwords or place tokens in storage, URLs or analytics. Never render raw HTML, model instructions as actions or raw tool output.
+- Invalidate checkout on possible changes. Require explicit consent for the reviewed snapshot and extra consent when flagged. Never derive totals, approval or order success from generated text. Never retry writes automatically.
+- Cover changes with Vitest and React Testing Library. Exercise cross-feature journeys with Playwright. Run the phase checks, report mocked versus live evidence and document limitations. Use isolated test accounts and databases only. Never submit real orders during verification.

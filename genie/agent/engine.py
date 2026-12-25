@@ -25,22 +25,14 @@ from llm.provider import (
 
 from mcp_client.client import get_mcp_session
 from mcp_client.adapter import get_llm_tools
-from agent.cart import CART_MUTATION_TOOLS,handle_cart_event
+from agent.cart import CART_MUTATION_TOOLS, handle_cart_event
 
 
 logger = logging.getLogger(__name__)
 
 
-CART_MUTATION_TOOLS = {
-    "add_to_cart",
-    "update_cart",
-    "remove_from_cart",
-    "clear_cart"
-}
-
-
 CHECKOUT_PREVIEW_TOOLS = {
-    "prepare_checkout"
+    "preview_checkout"
 }
 
 
@@ -95,12 +87,12 @@ async def run_agent(
                 allowed_tools=ALLOWED_TOOLS
             )
 
-            available_tool_names = {
-                tool["function"]["name"]
+            available_tools = {
+                tool["function"]["name"]: tool["function"]["parameters"]
                 for tool in state.available_tools
             }
 
-            if not available_tool_names:
+            if not available_tools:
 
                 raise RuntimeError(
                     "No permitted MCP tools available"
@@ -244,7 +236,7 @@ async def run_agent(
                     execution = await execute_tool(
                         session=session,
                         tool_call=tool_call,
-                        available_tools=available_tool_names
+                        available_tools=available_tools
                     )
 
                     # 10. Store tool execution

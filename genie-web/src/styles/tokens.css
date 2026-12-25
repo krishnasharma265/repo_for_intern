@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #f97316;
+  --color-primary-hover: #ea580c;
+  --color-background: #fafaf9;
+  --color-surface: #ffffff;
+  --color-ink: #18181b;
+  --color-secondary: #71717a;
+  --color-border: #e4e4e7;
+  --color-success: #16a34a;
+  --color-error: #dc2626;
+  --color-focus: #1d4ed8;
+  --color-primary-edge: #9a3412;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --spacing: 0.25rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
+    @apply bg-background text-ink font-sans text-base antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--color-surface);
+  }
+  button,
+  input:not([type="checkbox"], [type="radio"]),
+  select {
+    min-height: 44px;
+  }
+  button:enabled {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+@layer components {
+  .primary-action {
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-control font-semibold text-ink border border-primary-edge bg-primary hover:bg-primary-hover;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  .account-card,
+  .renew-panel {
+    @apply w-full rounded-card border border-border bg-surface p-6 sm:p-9;
+    box-shadow:
+      0 12px 42px rgb(24 24 27 / 5%),
+      0 2px 6px rgb(24 24 27 / 3%);
+  }
+  .account-card,
+  .renew-panel {
+    max-width: 27.5rem;
+  }
+  label {
+    @apply block text-sm font-medium;
+  }
+  .field,
+  .profile-form :is(select, input, textarea) {
+    @apply mt-1.5 flex w-full min-w-0 items-center rounded-control border border-secondary bg-surface px-3 text-base font-normal;
+  }
+  .field {
+    @apply gap-2 pr-1;
+  }
+  .field > svg {
+    @apply size-[18px] shrink-0 text-secondary;
+  }
+  .field input {
+    @apply min-w-0 flex-1 py-2.5;
+  }
+  .field:focus-within {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  .field input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .field:has([aria-invalid="true"]) {
+    @apply border-error;
+  }
+  .field-error {
+    @apply mt-1.5 text-sm text-error;
+  }
+  .profile-form,
+  .profile-form fieldset {
+    @apply grid grid-cols-1 min-w-0 gap-4;
+  }
+  .profile-form legend {
+    @apply pt-6 pb-3 text-lg font-semibold;
+  }
+  .profile-form textarea {
+    @apply py-2;
+  }
+}

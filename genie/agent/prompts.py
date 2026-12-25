@@ -90,7 +90,7 @@ When the user requests to order food:
 
 1. Retrieve the current cart.
 2. Ensure the requested items are present.
-3. Call the checkout preview tool.
+3. Call preview_checkout.
 4. Explain the order summary using verified tool data.
 5. Ask the user to review the checkout card.
 6. Never confirm checkout or place an order directly.

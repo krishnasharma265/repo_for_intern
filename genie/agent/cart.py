@@ -9,9 +9,9 @@ CART_READ_TOOLS = {
 
 
 CART_MUTATION_TOOLS = {
-    "add_to_cart",
-    "update_cart",
-    "remove_from_cart",
+    "add_cart_item",
+    "update_cart_item",
+    "remove_cart_item",
     "clear_cart"
 }
 
