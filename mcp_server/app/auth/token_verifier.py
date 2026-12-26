@@ -1,6 +1,10 @@
-import jwt
+import logging
+import time
 
 from uuid import UUID
+
+import jwt
+
 from jwt.exceptions import InvalidTokenError
 
 from mcp.server.auth.provider import (
@@ -9,12 +13,64 @@ from mcp.server.auth.provider import (
 )
 
 from app.config import settings
+
 from app.auth.permissions import SUPPORTED_SCOPES
+
+from app.clients.oauth_client import (
+    OAuthClient,
+    OAuthServiceError
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class TwiggyTokenVerifier(TokenVerifier):
 
+    def __init__(self):
+
+        self.oauth_client: OAuthClient | None = None
+
+        if settings.OAUTH_ENABLED:
+
+            self.oauth_client = OAuthClient()
+
+
+    # ============================================
+    # Main authentication entry point
+    # ============================================
+
     async def verify_token(
+        self,
+        token: str
+    ) -> AccessToken | None:
+
+        if not token or len(token) > 4096:
+
+            return None
+
+        # Twiggy JWTs contain three segments.
+        # Invalid JWTs must not fall back to OAuth.
+
+        if token.count(".") == 2:
+
+            return self._verify_jwt(token)
+
+        # Otherwise, treat the credential as an
+        # opaque OAuth access token.
+
+        if not settings.OAUTH_ENABLED:
+
+            return None
+
+        return await self._verify_oauth(token)
+
+
+    # ============================================
+    # Existing JWT authentication
+    # ============================================
+
+    def _verify_jwt(
         self,
         token: str
     ) -> AccessToken | None:
@@ -22,7 +78,9 @@ class TwiggyTokenVerifier(TokenVerifier):
         try:
 
             payload = jwt.decode(
+
                 token,
+
                 settings.JWT_SECRET_KEY,
 
                 algorithms=[
@@ -34,6 +92,7 @@ class TwiggyTokenVerifier(TokenVerifier):
                 audience=settings.MCP_TOKEN_AUDIENCE,
 
                 options={
+
                     "require": [
                         "sub",
                         "iss",
@@ -43,8 +102,11 @@ class TwiggyTokenVerifier(TokenVerifier):
                         "type",
                         "scope"
                     ],
+
                     "strict_aud": True
+
                 }
+
             )
 
             if payload["type"] != "access":
@@ -63,6 +125,10 @@ class TwiggyTokenVerifier(TokenVerifier):
 
             scopes = raw_scopes.split()
 
+            if not scopes:
+
+                return None
+
             if not set(scopes).issubset(
                 SUPPORTED_SCOPES
             ):
@@ -70,6 +136,7 @@ class TwiggyTokenVerifier(TokenVerifier):
                 return None
 
             return AccessToken(
+
                 token=token,
 
                 client_id="twiggy-genie",
@@ -83,16 +150,104 @@ class TwiggyTokenVerifier(TokenVerifier):
                 resource=payload["aud"],
 
                 claims={
-                    "iss": payload["iss"]
+
+                    "iss": payload["iss"],
+
+                    "auth_type": "jwt"
+
                 }
+
             )
 
         except (
+
             InvalidTokenError,
+
             ValueError,
+
             TypeError,
+
             KeyError,
+
             OverflowError
+
         ):
 
             return None
+
+
+    # ============================================
+    # External OAuth authentication
+    # ============================================
+
+    async def _verify_oauth(
+        self,
+        token: str
+    ) -> AccessToken | None:
+
+        if self.oauth_client is None:
+
+            return None
+
+        try:
+
+            verified = await self.oauth_client.verify_token(
+                token
+            )
+
+        except OAuthServiceError:
+
+            logger.warning(
+                "OAuth authentication unavailable"
+            )
+
+            return None
+
+        if verified is None:
+
+            return None
+
+        if verified.exp <= int(time.time()):
+
+            return None
+
+        if "mcp:tools" not in verified.scopes:
+
+            return None
+
+        return AccessToken(
+
+            token=token,
+
+            client_id=verified.client_id,
+
+            subject=str(verified.user_id),
+
+            scopes=sorted(verified.scopes),
+
+            expires_at=verified.exp,
+
+            resource=verified.aud,
+
+            claims={
+
+                "iss": verified.iss,
+
+                "auth_type": "oauth",
+
+                "grant_id": verified.grant_id
+
+            }
+
+        )
+
+
+    # ============================================
+    # Resource cleanup
+    # ============================================
+
+    async def close(self) -> None:
+
+        if self.oauth_client is not None:
+
+            await self.oauth_client.close()

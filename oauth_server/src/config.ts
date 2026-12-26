@@ -84,8 +84,12 @@ const EnvSchema = z.object({
         .number()
         .int()
         .positive()
-        .default(5000)
-
+        .default(5000),
+        
+    INTERNAL_SERVICE_KEY: z.string().regex(
+        /^[a-fA-F0-9]{64}$/,
+        "Internal service key must be a 32-byte hexadecimal secret"
+    ),
 });
 
 

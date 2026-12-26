@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     LLM_MODEL: str = ""
 
     # MCP
-    MCP_SERVER_URL: str = "http://localhost:8000/mcp"
+    MCP_SERVER_URL: str 
 
     # Commerce
     DEFAULT_USER_BUDGET: Decimal = Decimal("500")
@@ -53,6 +53,18 @@ class Settings(BaseSettings):
     # Evaluation
     EVAL_ENABLED: bool = False
 
+
+    OAUTH_ENABLED: bool = False
+
+    OAUTH_SERVER_URL: str 
+
+    OAUTH_ISSUER: str 
+
+    OAUTH_RESOURCE_URL: str
+
+    OAUTH_INTERNAL_SERVICE_KEY: str = ""
+
+    OAUTH_REQUEST_TIMEOUT: float = 5.0
     # model_config=SettingsConfigDict(
     #     env_file=Base_Dir/".env",
     #     env_file_encoding="utf-8",

@@ -376,3 +376,31 @@ async def get_order_status(
         "eta_minutes": order.eta_minutes,
         "history": history
     }
+
+
+async def cancel_order(user_id: UUID, order_id: UUID, db: AsyncSession):
+    try:
+        result = await db.execute(
+            select(Order).options(selectinload(Order.items))
+            .where(Order.id == order_id, Order.user_id == user_id)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+        order = result.scalar_one_or_none()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order.status == OrderStatus.CANCELLED:
+            response = OrderResponse.model_validate(order)
+            await db.commit()
+            return response
+        if order.status not in {OrderStatus.PLACED, OrderStatus.ACCEPTED}:
+            raise HTTPException(status_code=409, detail="Order can no longer be cancelled")
+        order.status = OrderStatus.CANCELLED
+        db.add(OrderStatusHistory(order_id=order.id, status=OrderStatus.CANCELLED,
+                                  message="Order cancelled by user"))
+        await db.flush()
+        response = OrderResponse.model_validate(order)
+        await db.commit()
+        return response
+    except Exception:
+        await db.rollback()
+        raise

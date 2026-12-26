@@ -6,7 +6,7 @@ from database.database import get_db
 
 from models.user import User
 
-from services.auth_service import get_current_user
+from services.auth_service import require_direct_checkout_user
 
 from services.confirmation_service import (
     preview_checkout,
@@ -50,7 +50,7 @@ async def checkout(
 )
 async def confirm(
     data: ConfirmationRequest,
-    user: User = Depends(require_commerce_scope(Scope.ORDERS_CREATE)),
+    user: User = Depends(require_direct_checkout_user),
     db: AsyncSession = Depends(get_db)
 ):
 

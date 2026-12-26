@@ -10,7 +10,8 @@ import { authenticateHandler } from "mcp-oauth-server";
 
 import {
     oauthProvider,
-    issuerUrl
+    issuerUrl,
+    OAUTH_SCOPES
 } from "../provider.js";
 
 import {
@@ -65,6 +66,19 @@ const ConfirmationSchema = z.object({
     password: z.string().max(1024).optional()
 
 });
+
+
+function parseRequestedScopes(rawScope: string | undefined): string[] | null {
+    if (!rawScope?.trim()) return null;
+
+    const scopes = Array.from(new Set(rawScope.trim().split(/\s+/)));
+    const supportedScopes = new Set<string>(OAUTH_SCOPES);
+
+    if (scopes.some(scope => !supportedScopes.has(scope))) return null;
+    if (!scopes.includes("mcp:tools")) return null;
+
+    return scopes;
+}
 
 
 // ============================================
@@ -193,6 +207,13 @@ consentRouter.get("/consent", async (req, res) => {
     }
 
 
+    const scopes = parseRequestedScopes(transaction.params.scope);
+
+    if (!scopes) {
+        res.status(400).send("Invalid or unsupported authorization scopes");
+        return;
+    }
+
     try {
 
         // Retrieve existing browser binding.
@@ -242,6 +263,8 @@ consentRouter.get("/consent", async (req, res) => {
 
                 ...transaction.params,
 
+                scope: scopes.join(" "),
+
                 client_name: transaction.clientName
 
             },
@@ -264,7 +287,9 @@ consentRouter.get("/consent", async (req, res) => {
                 clientName: transaction.clientName,
 
                 redirectUri:
-                    transaction.params.redirect_uri
+                    transaction.params.redirect_uri,
+
+                scopes
 
             })
 
@@ -393,6 +418,12 @@ consentRouter.post(
 
 
         const params = session.authorizationParams;
+        const scopes = parseRequestedScopes(params.scope);
+
+        if (!scopes) {
+            res.status(400).send("Invalid authorization scopes");
+            return;
+        }
 
 
         // ========================================
@@ -498,6 +529,8 @@ consentRouter.post(
                     clientName: params.client_name,
 
                     redirectUri: params.redirect_uri,
+
+                    scopes,
 
                     error: message
 

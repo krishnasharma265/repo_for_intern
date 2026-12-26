@@ -8,6 +8,8 @@ interface ConsentPageOptions {
 
     redirectUri: string;
 
+    scopes: readonly string[];
+
     error?: string;
 
 }
@@ -24,6 +26,38 @@ function escapeHtml(value: string): string {
 
 }
 
+
+const SCOPE_PERMISSIONS: Record<string, readonly string[]> = {
+    "mcp:tools": [
+        "Search restaurants",
+        "Browse menus",
+        "View your current cart"
+    ],
+    "mcp:ordering": [
+        "Add, update and remove cart items",
+        "Clear your cart",
+        "Read your delivery profile",
+        "Preview checkout",
+        "Place explicitly confirmed orders",
+        "View and track your orders"
+    ],
+    "mcp:cancellation": [
+        "Cancel eligible orders"
+    ]
+};
+
+function renderPermissions(scopes: readonly string[]): string {
+    const permissions = new Set<string>();
+    for (const scope of scopes) {
+        if (!Object.prototype.hasOwnProperty.call(SCOPE_PERMISSIONS, scope)) continue;
+        for (const permission of SCOPE_PERMISSIONS[scope]) {
+            permissions.add(permission);
+        }
+    }
+    return Array.from(permissions)
+        .map(permission => `<li>${escapeHtml(permission)}</li>`)
+        .join("");
+}
 
 export function renderConsentPage(
     options: ConsentPageOptions
@@ -154,11 +188,12 @@ export function renderConsentPage(
             <strong>Requested permissions</strong>
 
             <ul>
-                <li>Search restaurants and menus</li>
-                <li>View and manage your cart</li>
-                <li>Preview and place confirmed orders</li>
-                <li>Track and cancel eligible orders</li>
+                ${renderPermissions(options.scopes)}
             </ul>
+
+            ${options.scopes.includes("mcp:ordering")
+                ? `<p>Placing an order requires separate checkout confirmation.</p>`
+                : ""}
 
         </div>
 

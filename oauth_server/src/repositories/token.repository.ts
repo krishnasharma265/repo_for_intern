@@ -7,9 +7,9 @@ import type {
 import { pool } from "../database/pool.js";
 
 import { hashToken } from "../utils/token-hash.js";
-import {
-    grantRepository
-} from "./grant.repository.js";
+
+import { grantRepository } from "./grant.repository.js";
+
 
 interface TokenRow {
 
@@ -100,6 +100,7 @@ export class TokenRepository {
 
     // ============================================
     // Save access token
+    // Protected by grant transaction lock
     // ============================================
 
     async saveAccessToken(
@@ -173,8 +174,10 @@ export class TokenRepository {
 
     }
 
+
     // ============================================
-    // Retrieve access token
+    // Retrieve valid access token
+    // Reject expired tokens and revoked grants
     // ============================================
 
     async getAccessToken(
@@ -186,13 +189,23 @@ export class TokenRepository {
         const result = await pool.query<TokenRow>(
 
             `
-            SELECT *
+            SELECT token.*
 
-            FROM oauth.access_tokens
+            FROM oauth.access_tokens AS token
 
-            WHERE token_hash = $1
+            WHERE token.token_hash = $1
 
-            AND expires_at > NOW()
+            AND token.expires_at > NOW()
+
+            AND NOT EXISTS (
+
+                SELECT 1
+
+                FROM oauth.revoked_grants AS revoked
+
+                WHERE revoked.grant_id = token.grant_id
+
+            )
             `,
 
             [hashToken(accessToken)]
@@ -210,7 +223,13 @@ export class TokenRepository {
         }
 
 
-        return this.toAccessToken(row, accessToken);
+        return this.toAccessToken(
+
+            row,
+
+            accessToken
+
+        );
 
     }
 
@@ -260,13 +279,20 @@ export class TokenRepository {
         }
 
 
-        return this.toAccessToken(row, accessToken);
+        return this.toAccessToken(
+
+            row,
+
+            accessToken
+
+        );
 
     }
 
 
     // ============================================
     // Save or restore refresh token
+    // Protected by grant transaction lock
     // ============================================
 
     async saveRefreshToken(
@@ -284,90 +310,112 @@ export class TokenRepository {
         }
 
 
-        const result = await pool.query(
+        await grantRepository.withActiveGrant(
 
-            `
-            INSERT INTO oauth.refresh_tokens AS existing (
+            token.grantId,
 
-                token_hash,
+            async (db) => {
 
-                client_id,
+                const result = await db.query(
 
-                user_id,
+                    `
+                    INSERT INTO oauth.refresh_tokens AS existing (
 
-                grant_id,
+                        token_hash,
 
-                scopes,
+                        client_id,
 
-                resource,
+                        user_id,
 
-                expires_at,
+                        grant_id,
 
-                consumed_at
+                        scopes,
 
-            )
+                        resource,
 
-            VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+                        expires_at,
+
+                        consumed_at
+
+                    )
+
+                    VALUES (
+                        $1, $2, $3, $4,
+                        $5, $6, $7, NULL
+                    )
 
 
-            ON CONFLICT (token_hash)
+                    ON CONFLICT (token_hash)
 
-            DO UPDATE SET
+                    DO UPDATE SET
 
-                consumed_at = NULL
+                        consumed_at = NULL
 
-            WHERE existing.client_id = EXCLUDED.client_id
 
-            AND existing.user_id
-                IS NOT DISTINCT FROM EXCLUDED.user_id
+                    WHERE existing.client_id =
+                        EXCLUDED.client_id
 
-            AND existing.grant_id
-                IS NOT DISTINCT FROM EXCLUDED.grant_id
+                    AND existing.user_id
+                        IS NOT DISTINCT FROM EXCLUDED.user_id
 
-            AND existing.scopes = EXCLUDED.scopes
+                    AND existing.grant_id
+                        IS NOT DISTINCT FROM EXCLUDED.grant_id
 
-            AND existing.resource
-                IS NOT DISTINCT FROM EXCLUDED.resource
+                    AND existing.scopes =
+                        EXCLUDED.scopes
 
-            AND existing.expires_at = EXCLUDED.expires_at
+                    AND existing.resource
+                        IS NOT DISTINCT FROM EXCLUDED.resource
 
-            AND existing.consumed_at IS NOT NULL
-            `,
+                    AND existing.expires_at =
+                        EXCLUDED.expires_at
 
-            [
+                    AND existing.consumed_at IS NOT NULL
 
-                hashToken(token.token),
+                    AND existing.expires_at > NOW()
+                    `,
 
-                token.clientId,
+                    [
 
-                token.userId ?? null,
+                        hashToken(token.token),
 
-                token.grantId ?? null,
+                        token.clientId,
 
-                token.scopes,
+                        token.userId ?? null,
 
-                token.resource ?? null,
+                        token.grantId ?? null,
 
-                token.expiresAt
+                        token.scopes,
 
-            ]
+                        token.resource ?? null,
+
+                        token.expiresAt
+
+                    ]
+
+                );
+
+
+                if (result.rowCount !== 1) {
+
+                    throw new Error(
+
+                        "Refresh token already exists, expired or metadata mismatch"
+
+                    );
+
+                }
+
+            }
 
         );
-
-
-        if (result.rowCount !== 1) {
-
-            throw new Error(
-                "Refresh token already exists or metadata mismatch"
-            );
-
-        }
 
     }
 
 
     // ============================================
     // Atomically consume refresh token
+    // Reject expired, consumed and revoked tokens
     // ============================================
 
     async consumeRefreshToken(
@@ -381,19 +429,29 @@ export class TokenRepository {
         const result = await pool.query<TokenRow>(
 
             `
-            UPDATE oauth.refresh_tokens
+            UPDATE oauth.refresh_tokens AS token
 
             SET consumed_at = NOW()
 
-            WHERE token_hash = $1
+            WHERE token.token_hash = $1
 
-            AND client_id = $2
+            AND token.client_id = $2
 
-            AND consumed_at IS NULL
+            AND token.consumed_at IS NULL
 
-            AND expires_at > NOW()
+            AND token.expires_at > NOW()
 
-            RETURNING *
+            AND NOT EXISTS (
+
+                SELECT 1
+
+                FROM oauth.revoked_grants AS revoked
+
+                WHERE revoked.grant_id = token.grant_id
+
+            )
+
+            RETURNING token.*
             `,
 
             [
@@ -417,13 +475,20 @@ export class TokenRepository {
         }
 
 
-        return this.toRefreshToken(row, refreshToken);
+        return this.toRefreshToken(
+
+            row,
+
+            refreshToken
+
+        );
 
     }
 
 
     // ============================================
     // Retrieve previously consumed refresh token
+    // Used for refresh token replay detection
     // ============================================
 
     async getConsumedRefreshToken(
@@ -471,13 +536,20 @@ export class TokenRepository {
         }
 
 
-        return this.toRefreshToken(row, refreshToken);
+        return this.toRefreshToken(
+
+            row,
+
+            refreshToken
+
+        );
 
     }
 
 
     // ============================================
     // Revoke active refresh token
+    // Preserve previously consumed token history
     // ============================================
 
     async revokeRefreshToken(
@@ -523,7 +595,13 @@ export class TokenRepository {
         }
 
 
-        return this.toRefreshToken(row, refreshToken);
+        return this.toRefreshToken(
+
+            row,
+
+            refreshToken
+
+        );
 
     }
 

@@ -27,8 +27,19 @@ class Settings(BaseSettings):
     MCP_TOKEN_AUDIENCE: str = "twiggy-mcp"
     COMMERCE_TOKEN_AUDIENCE: str = "twiggy-commerce"
     MCP_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    AUTH_SERVER_URL: str = "http://127.0.0.1:8000"
+    AUTH_SERVER_URL: str
 
+    OAUTH_ENABLED: bool = False
+
+    OAUTH_SERVER_URL: str 
+
+    OAUTH_ISSUER: str 
+
+    OAUTH_RESOURCE_URL: str
+
+    OAUTH_INTERNAL_SERVICE_KEY: str = ""
+
+    OAUTH_REQUEST_TIMEOUT: float = 5.0
 
 @lru_cache
 def get_settings() :

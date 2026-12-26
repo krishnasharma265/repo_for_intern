@@ -58,7 +58,7 @@ async def get_genie_user(
 
     user = result.scalar_one_or_none()
 
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
 
     return user

@@ -139,6 +139,10 @@ export class ConsentStore {
 
         if (!session) {
 
+            console.warn(
+                "[Consent] Session not found or expired"
+            );
+
             return null;
 
         }
@@ -147,21 +151,39 @@ export class ConsentStore {
             !secureEqual(
                 session.csrfToken,
                 csrfToken
-            ) ||
+            )
+        ) {
+
+            console.warn(
+                "[Consent] CSRF token mismatch"
+            );
+
+            return null;
+
+        }
+
+        if (
             !secureEqual(
                 session.browserBinding,
                 browserBinding
             )
         ) {
 
+            console.warn(
+                "[Consent] Browser binding mismatch"
+            );
+
             return null;
 
         }
 
+        console.info(
+            "[Consent] Session validated successfully"
+        );
+
         return session;
 
     }
-
 
     consume(
         sessionId: string,

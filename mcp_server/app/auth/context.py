@@ -7,7 +7,15 @@ from mcp.server.auth.middleware.auth_context import (
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.auth.permissions import Scope
+from app.auth.permissions import (
+
+    Scope,
+
+    SUPPORTED_SCOPES,
+
+    resolve_oauth_permissions
+
+)
 
 
 @dataclass(frozen=True)
@@ -16,6 +24,8 @@ class AuthenticatedUser:
     user_id: UUID
 
     scopes: frozenset[str]
+
+    auth_type: str = "jwt"
 
 
 def get_authenticated_user() -> AuthenticatedUser:
@@ -40,18 +50,50 @@ def get_authenticated_user() -> AuthenticatedUser:
             access_token.subject
         )
 
-    except ValueError:
+    except (ValueError, TypeError):
 
         raise ToolError(
             "Invalid user identity"
         )
 
+    claims = access_token.claims or {}
+
+    auth_type = claims.get(
+        "auth_type"
+    )
+
+    raw_scopes = frozenset(
+        access_token.scopes
+    )
+
+    if auth_type == "oauth":
+
+        scopes = resolve_oauth_permissions(
+            raw_scopes
+        )
+
+    elif auth_type == "jwt":
+
+        scopes = frozenset(
+
+            raw_scopes & SUPPORTED_SCOPES
+
+        )
+
+    else:
+
+        raise ToolError(
+            "Unsupported authentication type"
+        )
+
     return AuthenticatedUser(
+
         user_id=user_id,
 
-        scopes=frozenset(
-            access_token.scopes
-        )
+        scopes=scopes,
+
+        auth_type=auth_type
+
     )
 
 
@@ -64,7 +106,9 @@ def require_scope(
     if scope.value not in user.scopes:
 
         raise ToolError(
+
             f"Missing required permission: {scope.value}"
+
         )
 
     return user

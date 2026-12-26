@@ -4,17 +4,18 @@ import helmet from "helmet";
 
 import cookieParser from "cookie-parser";
 
+
 import { settings } from "./config.js";
+
 
 import {
 
     oauthRouter,
 
-    issuerUrl,
-
-    resourceServerUrl
+    oauthModel
 
 } from "./provider.js";
+
 
 import {
 
@@ -23,13 +24,51 @@ import {
 } from "./routes/consent.routes.js";
 
 
+import {
+
+    pool,
+
+    checkDatabaseConnection,
+
+    closeDatabasePool
+
+} from "./database/pool.js";
+
+
+import {
+
+    startCleanupJob
+
+} from "./jobs/cleanup.job.js";
+
+import {
+    internalRouter
+} from "./routes/internal.routes.js";
+
+
+// ============================================
+// Express application
+// ============================================
+
 const app = express();
 
+app.set("trust proxy", 1);
+
+const isProduction = settings.NODE_ENV === "production";
+
+const isHttps = new URL(
+
+    settings.OAUTH_ISSUER
+
+).protocol === "https:";
+
+
+// ============================================
+// Security middleware
+// ============================================
 
 app.disable("x-powered-by");
 
-
-// Security middleware
 
 app.use(
 
@@ -42,15 +81,21 @@ app.use(
                 defaultSrc: ["'none'"],
 
                 styleSrc: [
+
                     "'self'",
+
                     "'unsafe-inline'"
+
                 ],
 
                 scriptSrc: ["'none'"],
 
                 imgSrc: ["'self'"],
 
-                formAction: ["'self'"],
+                formAction:[
+                    "'self'",
+                    "https://claude.ai"
+                ],
 
                 frameAncestors: ["'none'"],
 
@@ -58,11 +103,7 @@ app.use(
 
                 upgradeInsecureRequests:
 
-                    issuerUrl.protocol === "https:"
-
-                        ? []
-
-                        : null
+                    isHttps ? [] : null
 
             }
 
@@ -76,9 +117,15 @@ app.use(
 
         strictTransportSecurity:
 
-            issuerUrl.protocol === "https:"
+            isProduction && isHttps
 
-                ? undefined
+                ? {
+
+                    maxAge: 31536000,
+
+                    includeSubDomains: false
+
+                }
 
                 : false
 
@@ -87,7 +134,9 @@ app.use(
 );
 
 
+// ============================================
 // Request parsing
+// ============================================
 
 app.use(
 
@@ -116,14 +165,16 @@ app.use(
 app.use(cookieParser());
 
 
+// ============================================
 // Request logging
+// ============================================
 
 app.use((req, res, next) => {
 
     const startedAt = Date.now();
 
 
-    res.on("finish", () => {
+    res.once("finish", () => {
 
         console.log(
 
@@ -143,67 +194,258 @@ app.use((req, res, next) => {
 });
 
 
-// Health endpoint
+// ============================================
+// Health check
+// ============================================
 
-app.get("/health", (_req, res) => {
+app.get("/health", async (_req, res) => {
 
-    res.status(200).json({
+    res.setHeader("Cache-Control", "no-store");
 
-        status: "healthy",
 
-        service: "twiggy-oauth-server",
+    try {
 
-        environment: settings.NODE_ENV
+        await pool.query("SELECT 1");
 
-    });
+
+        res.status(200).json({
+
+            status: "healthy",
+
+            service: "twiggy-oauth-server",
+
+            database: "connected",
+
+            storage: "postgresql"
+
+        });
+
+    } catch {
+
+        res.status(503).json({
+
+            status: "unhealthy",
+
+            service: "twiggy-oauth-server",
+
+            database: "unavailable"
+
+        });
+
+    }
 
 });
 
 
-// Standard OAuth endpoints
+// ============================================
+// OAuth and consent routes
+// ============================================
+
+app.use("/internal", internalRouter);
 
 app.use(oauthRouter);
 
-
-// Twiggy login and consent endpoints
-
 app.use(consentRouter);
 
+// ============================================
+// Server startup
+// ============================================
 
-// Start server
+async function startServer(): Promise<void> {
 
-app.listen(
+    await checkDatabaseConnection();
 
-    settings.PORT,
 
-    settings.HOST,
+    const server = app.listen(
 
-    () => {
+        settings.PORT,
 
-        console.log("--------------------------------");
+        settings.HOST,
 
-        console.log("Twiggy OAuth Server");
+        () => {
+
+            console.log(
+
+                `[OAuth] Server running at ` +
+
+                `http://${settings.HOST}:${settings.PORT}`
+
+            );
+
+
+            console.log(
+
+                `[OAuth] Issuer: ${settings.OAUTH_ISSUER}`
+
+            );
+
+
+            console.log(
+
+                "[OAuth] Storage: PostgreSQL"
+
+            );
+
+        }
+
+    );
+
+
+    const stopCleanupJob = startCleanupJob(oauthModel);
+
+
+    let shuttingDown = false;
+
+
+    // ========================================
+    // Graceful shutdown
+    // ========================================
+
+    async function shutdown(
+
+        signal: string,
+
+        exitCode = 0
+
+    ): Promise<void> {
+
+        if (shuttingDown) {
+
+            return;
+
+        }
+
+
+        shuttingDown = true;
+
 
         console.log(
 
-            `Listening: http://${settings.HOST}:${settings.PORT}`
+            `[OAuth] Received ${signal}, shutting down...`
 
         );
 
-        console.log(
 
-            `Issuer: ${issuerUrl.href}`
+        const forceShutdown = setTimeout(() => {
 
-        );
+            console.error("[OAuth] Shutdown timed out");
 
-        console.log(
+            process.exit(1);
 
-            `MCP Resource: ${resourceServerUrl.href}`
+        }, 10_000);
 
-        );
 
-        console.log("--------------------------------");
+        forceShutdown.unref();
+
+
+        try {
+
+            const closeHttpServer = new Promise<void>(
+
+                (resolve, reject) => {
+
+                    server.close((error) => {
+
+                        if (error) {
+
+                            reject(error);
+
+                        } else {
+
+                            resolve();
+
+                        }
+
+                    });
+
+                }
+
+            );
+
+
+            await stopCleanupJob();
+
+
+            await closeHttpServer;
+
+
+            await closeDatabasePool();
+
+
+            console.log("[OAuth] Shutdown complete");
+
+
+            process.exitCode = exitCode;
+
+        } catch (error) {
+
+            console.error(
+
+                "[OAuth] Shutdown failed:",
+
+                error
+
+            );
+
+            process.exitCode = 1;
+
+        } finally {
+
+            clearTimeout(forceShutdown);
+
+        }
 
     }
 
-);
+
+    server.once("error", (error) => {
+
+        console.error("[OAuth] HTTP server error:", error.message);
+
+        void shutdown("SERVER_ERROR", 1);
+
+    });
+
+
+    process.once("SIGINT", () => {
+
+        void shutdown("SIGINT");
+
+    });
+
+
+    process.once("SIGTERM", () => {
+
+        void shutdown("SIGTERM");
+
+    });
+
+}
+
+
+// ============================================
+// Entry point
+// ============================================
+
+startServer().catch(async (error) => {
+
+    console.error(
+
+        "[OAuth] Startup failed:",
+
+        error
+
+    );
+
+
+    try {
+
+        await closeDatabasePool();
+
+    } finally {
+
+        process.exitCode = 1;
+
+    }
+
+});

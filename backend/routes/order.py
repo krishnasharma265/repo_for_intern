@@ -10,7 +10,8 @@ from services.order_service import (
     place_order,
     get_order,
     get_orders,
-    get_order_status
+    get_order_status,
+    cancel_order
 )
 
 from schema.order import (
@@ -94,3 +95,9 @@ async def order_status(
         order_id,
         db
     )
+
+@router.post("/{order_id}/cancel", response_model=OrderResponse)
+async def cancel(order_id: UUID,
+                 user: User = Depends(require_commerce_scope(Scope.ORDERS_CANCEL)),
+                 db: AsyncSession = Depends(get_db)):
+    return await cancel_order(user.id, order_id, db)

@@ -1,3 +1,8 @@
+
+
+
+    
+  
 from typing import Annotated, Literal
 from uuid import UUID
 from pydantic import Field
@@ -28,3 +33,9 @@ def register_order_tools(mcp: MCPServer):
     async def get_order_status(ctx: Context[AppContext], order_id: UUID):
         """Track order status, ETA and status history."""
         return await commerce_get(ctx, f"/orders/{order_id}/status", Scope.ORDERS_READ)
+
+
+    @mcp.tool()
+    async def cancel_order(ctx: Context[AppContext], order_id: UUID):
+        """Cancel an eligible order only when explicitly requested by the user."""
+        return await commerce_request(ctx, f"/orders/{order_id}/cancel", Scope.ORDERS_CANCEL, method="POST")
