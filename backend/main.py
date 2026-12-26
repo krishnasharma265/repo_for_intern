@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import settings
 from database.database import engine, get_db
 from routes import auth,user
+from routes.eval import router as eval_router
 from routes.restaurant import router as restaurant_router
 from routes.dish import router as dish_router
 from routes.cart import router as cart_router
@@ -45,6 +46,7 @@ app = FastAPI(
 )
 
 app.include_router(auth.router)
+app.include_router(eval_router)
 app.include_router(user.router)
 app.include_router(restaurant_router)
 app.include_router(dish_router)

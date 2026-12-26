@@ -40,7 +40,7 @@ function Details({ id }: { id: string }) {
   );
   if (status === "error")
     return (
-      <div role="alert" className="order-box">
+      <div role="alert" className="feedback tone-error">
         Order unavailable. Check the reference or try again.
         <button onClick={next} className="food-link">
           Try again
@@ -52,28 +52,33 @@ function Details({ id }: { id: string }) {
     <>
       <div className="order-box mb-4">
         <RestaurantName id={data.restaurant_id} />
-        <p className="mt-2">{when(data.created_at)}</p>
-        <p className="text-zinc-600 text-xs mt-1">Order {data.id}</p>
+        <time
+          className="block mt-2 text-secondary tabular-nums"
+          dateTime={data.created_at}
+        >
+          {when(data.created_at)}
+        </time>
+        <p className="order-reference">Order {data.id}</p>
       </div>
       <div className="order-columns">
         <Tracking order={data} />
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
           <div className="order-box">
             <h2>Ordered items</h2>
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-border tabular-nums">
               {data.items.map((i) => (
                 <li key={i.id} className="py-3">
                   <div className="order-row">
                     <strong>{i.dish_name}</strong>
                     <span>{rupees(i.subtotal)}</span>
                   </div>
-                  <p className="text-zinc-600">
+                  <p className="text-secondary">
                     {i.quantity} × {rupees(i.unit_price)}
                   </p>
                 </li>
               ))}
             </ul>
-            <div className="order-row pt-3 border-t border-border font-bold text-base">
+            <div className="order-row pt-3 border-t border-border font-bold text-section tabular-nums">
               <span>Order total</span>
               {rupees(data.total_amount)}
             </div>
@@ -83,7 +88,7 @@ function Details({ id }: { id: string }) {
               <MapPin size={18} aria-hidden />
               Delivery address
             </h2>
-            <p className="mt-2">
+            <p className="mt-2 text-base whitespace-pre-line">
               {data.delivery_address} · {data.delivery_city}
             </p>
           </div>
@@ -101,7 +106,7 @@ function Tracking({ order }: { order: OrderDetails }) {
   const eta = data?.eta_minutes ?? order.eta_minutes;
   return (
     <div className="order-box">
-      <div className="order-row mb-3">
+      <div className="order-row mb-2">
         <h2>Simulated delivery</h2>
         <button
           className="icon-action"
@@ -109,10 +114,14 @@ function Tracking({ order }: { order: OrderDetails }) {
           disabled={loading}
           onClick={refresh}
         >
-          <RefreshCw size={16} />
+          <RefreshCw
+            aria-hidden
+            className={loading ? "spinner" : undefined}
+            size={16}
+          />
         </button>
       </div>
-      <div role="status">
+      <div role="status" className="tracking-summary">
         <StatusBadge status={status} />
         {!orderLabels[status].terminal && (
           <p className="mt-2">
@@ -121,7 +130,7 @@ function Tracking({ order }: { order: OrderDetails }) {
               : "Estimate unavailable"}
           </p>
         )}
-        <p className="text-xs text-zinc-600 mt-2">
+        <p className="text-xs text-secondary mt-2">
           {updated
             ? "Updated " + when(updated)
             : loading
@@ -130,7 +139,7 @@ function Tracking({ order }: { order: OrderDetails }) {
         </p>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-primary-edge">
+        <p role="alert" className="feedback tone-warning mt-2">
           {error}
         </p>
       )}

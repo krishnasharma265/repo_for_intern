@@ -54,6 +54,15 @@ export type Chat = Conversations & {
   reset: () => void;
 };
 
+const cartNotice = {
+  attempt:
+    "Cart change attempted. Previous checkout details are no longer valid.",
+  updated: "Cart updated. Check your cart before repeating a change.",
+  checked: "Cart checked.",
+  uncertain:
+    "Cart status uncertain. Check your cart before repeating a change.",
+};
+
 function dispatch(turn: Turn, e: GenieEvent): Turn {
   const t = { ...turn };
   function notice(value: string) {
@@ -93,6 +102,21 @@ function dispatch(turn: Turn, e: GenieEvent): Turn {
     case "tool.started":
     case "tool.completed": {
       if (t.error) break;
+      if (
+        e.type === "tool.completed" &&
+        e.data.success &&
+        ["search_restaurants", "search_dishes", "get_restaurant_menu"].includes(
+          e.data.tool_name,
+        )
+      ) {
+        const city = useAuth.getState().profile?.city;
+        if (city)
+          notice(
+            "Saved delivery city: " +
+              city +
+              ". Searching elsewhere does not change it. Update your profile to order in another city.",
+          );
+      }
       t.tools = recordTool(t.tools, e);
       t.phase = Array.from(t.tools.values()).some((v) => v.status === "running")
         ? "operating"
@@ -107,19 +131,26 @@ function dispatch(turn: Turn, e: GenieEvent): Turn {
         refreshRequired: e.data.refresh_required,
         version: e.data.refresh_required ? undefined : e.data.cart.version,
       });
+      if (e.data.refresh_required) {
+        t.notices = t.notices.filter((n) => n !== cartNotice.updated);
+      }
+      if (e.data.refresh_required && e.data.rejected) {
+        t.notices = t.notices.filter(
+          (n) => n !== cartNotice.attempt && n !== cartNotice.updated,
+        );
+        break;
+      }
       notice(
         e.data.refresh_required
-          ? "Cart status uncertain. Check your cart before repeating a change."
+          ? cartNotice.uncertain
           : e.data.source === "get_cart"
-            ? "Cart checked."
-            : "Cart updated. Check your cart before repeating a change.",
+            ? cartNotice.checked
+            : cartNotice.updated,
       );
       break;
     case "checkout.invalidated":
       commerce({ type: e.type, source: canonicalName(e.data.source) });
-      notice(
-        "Cart change attempted. Previous checkout details are no longer valid.",
-      );
+      notice(cartNotice.attempt);
       break;
     case "checkout.prepared":
       commerce({ type: e.type, cartVersion: e.data.cart_version });
@@ -142,7 +173,15 @@ function dispatch(turn: Turn, e: GenieEvent): Turn {
       t.tools = settleTools(t.tools);
       t.persistence = e.data.memory_saved ? "saved" : "unsaved";
       t.phase = e.data.status === "completed" ? "completed" : "failed";
-      if (e.data.status === "iteration_limit")
+      if (t.phase === "failed" && e.data.failure_kind && t.assistant.content) {
+        t.notices = t.notices.filter(
+          (n) =>
+            n !== cartNotice.attempt &&
+            n !== cartNotice.uncertain &&
+            n !== cartNotice.updated &&
+            n !== cartNotice.checked,
+        );
+      } else if (e.data.status === "iteration_limit")
         t.error = "Genie reached its step limit.";
       else if (t.phase === "failed")
         t.error = "Genie couldn’t finish this request.";
@@ -258,7 +297,9 @@ export const useChat = create<Chat>((set, get) => {
             turn = dispatch(turn, e);
             useCart.getState().event(e);
             if (e.type === "agent.completed")
-              useCart.getState().end(e.data.status !== "completed");
+              useCart
+                .getState()
+                .end(e.data.status === "failed" && !e.data.failure_kind);
             useCheckout.getState().event(e);
             replace(
               turn,

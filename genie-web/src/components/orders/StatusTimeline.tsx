@@ -34,13 +34,13 @@ export function StatusTimeline({ tracking: t }: { tracking: Tracking }) {
               <p className="font-semibold">
                 {label}
                 {current && (
-                  <span className="text-primary-edge text-xs ml-2">
+                  <span className="status-badge tone-pending ml-2">
                     Current
                   </span>
                 )}
               </p>
               {entry ? (
-                <time dateTime={entry.created_at}>
+                <time className="tabular-nums" dateTime={entry.created_at}>
                   {when(entry.created_at)}
                 </time>
               ) : (

@@ -14,7 +14,11 @@ export type ProfileInput = {
   latitude: number;
   longitude: number;
 };
-export type Profile = ProfileInput & { user_id: string; updated_at: string };
+export type Profile = ProfileInput & {
+  delivery_city_supported?: boolean;
+  user_id: string;
+  updated_at: string;
+};
 export type AuthError = {
   kind:
     | "credentials"

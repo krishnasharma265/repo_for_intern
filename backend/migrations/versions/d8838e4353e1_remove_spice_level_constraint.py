@@ -8,7 +8,6 @@ Create Date: 2026-12-22 22:18:46.309825
 from typing import Sequence, Union
 
 from alembic import op
-import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
@@ -17,17 +16,12 @@ down_revision: Union[str, Sequence[str], None] = 'bb02b2b019af'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+
 def upgrade() -> None:
-    op.drop_constraint(
-        "ck_dish_spice_level",
-        "dishes",
-        type_="check"
-    )
+    # 87bc6c7d3e41 already removed this check on the normal upgrade path.
+    op.execute("ALTER TABLE dishes DROP CONSTRAINT IF EXISTS ck_dish_spice_level")
 
 
 def downgrade() -> None:
-    op.create_check_constraint(
-        "ck_dish_spice_level",
-        "dishes",
-        "spice_level BETWEEN 1 AND 5"
-    )
+    # The parent has no spice check. Only 87bc6c7d3e41 should restore it.
+    pass

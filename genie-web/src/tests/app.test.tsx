@@ -196,3 +196,29 @@ it("keeps suggestions and edits local, respects IME and preserves the unsent dra
   expect(screen.getByLabelText("Message Genie")).toHaveValue("a".repeat(4001));
   expect(calls).toHaveBeenCalledTimes(7);
 });
+
+it("directs a legacy profile to supported city correction without changing the saved city", async () => {
+  const mock = mockLogin();
+  await useAuth.getState().login(credentials);
+  mock.mockResolvedValueOnce(
+    Response.json({
+      user_id: user.id,
+      updated_at: new Date().toISOString(),
+      city: "Ggc",
+      address: "Test",
+      latitude: 18,
+      longitude: 73,
+      diet: "veg",
+      budget: "500.00",
+      allergens: [],
+      delivery_city_supported: false,
+    }),
+  );
+  await useAuth.getState().loadProfile();
+  open("/");
+  fireEvent.click(await screen.findByRole("link", { name: "Update profile" }));
+  expect(
+    await screen.findByText(/saved delivery city is unsupported/),
+  ).toBeVisible();
+  expect(screen.getByDisplayValue("Ggc")).toBeVisible();
+});

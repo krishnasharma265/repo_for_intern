@@ -19,8 +19,7 @@ from models.confirmation import OrderConfirmation
 
 from services.cart_service import (
     get_or_create_cart,
-    build_cart_response,
-    validate_dish
+    build_cart_response
 )
 
 from schema.confirmation import ConfirmationRequest
@@ -50,10 +49,8 @@ async def build_checkout_snapshot(
     db: AsyncSession
 ):
 
-    cart_data = await build_cart_response(
-        cart,
-        db
-    )
+    # Revalidate the joined dishes and restaurant without per-item reads.
+    cart_data = await build_cart_response(cart, db, checkout=True)
 
     if not cart_data["items"]:
 
@@ -72,16 +69,6 @@ async def build_checkout_snapshot(
         raise HTTPException(
             status_code=409,
             detail="Complete your delivery profile first"
-        )
-
-    # Revalidate every dish before checkout.
-
-    for item in cart_data["items"]:
-
-        await validate_dish(
-            cart.user_id,
-            item["dish_id"],
-            db
         )
 
     items = []

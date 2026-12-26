@@ -56,7 +56,7 @@ const item = {
   total_price: money,
 };
 const summary = { subtotal: money, budget_exceeded: bool };
-export const decodeCart = shape({
+const cartFields = shape({
   ...summary,
   id: uuid,
   user_id: uuid,
@@ -66,12 +66,41 @@ export const decodeCart = shape({
   items: list(shape({ ...item, id: uuid })),
   total_items: count,
 });
+type CartFields = ReturnType<typeof cartFields>;
+type DecodedCart = Omit<CartFields, "items"> & {
+  restaurant_name?: string;
+  restaurant_city?: string;
+  items: Array<CartFields["items"][number] & { conflicts?: string[] }>;
+};
+export function decodeCart(input: unknown): DecodedCart {
+  const cart = cartFields(input);
+  if (!object(input) || !Array.isArray(input.items)) return invalid();
+  const rows = input.items;
+  const details: { restaurant_name?: string; restaurant_city?: string } = {};
+  if (input.restaurant_name != null)
+    details.restaurant_name = text(input.restaurant_name);
+  if (input.restaurant_city != null)
+    details.restaurant_city = text(input.restaurant_city);
+  return {
+    ...cart,
+    ...details,
+    items: cart.items.map((item, i) => {
+      const row: unknown = rows[i];
+      if (!object(row) || row.conflicts === undefined) return item;
+      return { ...item, conflicts: list(text)(row.conflicts) };
+    }),
+  };
+}
 function update(input: unknown) {
   const data = shape({ source: text, success: bool, refresh_required: bool })(
     input,
   );
   if (data.refresh_required)
-    return { ...data, refresh_required: true as const };
+    return {
+      ...data,
+      refresh_required: true as const,
+      rejected: !data.success && object(input) && input.outcome === "rejected",
+    };
   if (!data.success) return invalid();
   return {
     ...data,
@@ -138,6 +167,15 @@ const schemas = {
         : invalid(),
     iterations: count,
     memory_saved: bool,
+    failure_kind: (x) =>
+      x === undefined
+        ? undefined
+        : x === "rejected" ||
+            x === "auth" ||
+            x === "transient" ||
+            x === "uncertain"
+          ? x
+          : invalid(),
   }),
 };
 type Name = keyof typeof schemas;

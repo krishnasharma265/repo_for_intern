@@ -18,13 +18,15 @@ for (const mode of [
 ]) {
   test("@checkout " + mode, async ({ page }) => {
     const width =
-      mode === "mobile"
-        ? 390
-        : mode === "small"
-          ? 320
-          : mode === "tablet"
-            ? 900
-            : 1440;
+      mode === "high"
+        ? 1280
+        : mode === "mobile"
+          ? 390
+          : mode === "small"
+            ? 320
+            : mode === "tablet"
+              ? 900
+              : 1440;
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
@@ -36,7 +38,8 @@ for (const mode of [
     });
     await page.setViewportSize({
       width,
-      height: width === 320 ? 568 : width === 390 ? 844 : 900,
+      height:
+        mode === "high" || width === 320 ? 568 : width === 390 ? 844 : 900,
     });
     await page.clock.install({ time: now });
     const f = checkoutData(user.id, mode === "high");
@@ -166,6 +169,12 @@ for (const mode of [
       await proceed.click();
     }
     const checks = dialog.getByRole("checkbox");
+    if (width < 1200) await expect(page.locator(".drawer[open]")).toBeHidden();
+    if (mode === "high") {
+      await expect(checks.last()).not.toBeChecked();
+      await expect(checks.last()).toBeInViewport({ ratio: 1 });
+      await expect(submit).toBeInViewport({ ratio: 1 });
+    }
     await expect(checks.first()).not.toBeChecked();
     await checks.first().check();
     if (mode === "high") {

@@ -1,5 +1,9 @@
 from typing import Callable, Awaitable
 
+import os
+
+from dotenv import load_dotenv
+from openai import AsyncOpenAI
 from groq import AsyncGroq
 
 from config import settings
@@ -11,10 +15,43 @@ from llm.schemas import (
 )
 
 
-client = AsyncGroq(
-    api_key=settings.GROQ_API_KEY.strip(),
-    timeout=settings.LLM_TIMEOUT
-)
+load_dotenv()
+
+def _value(name: str) -> str:
+    value = getattr(settings, name, None) or os.getenv(name)
+    if hasattr(value, "get_secret_value"):
+        value = value.get_secret_value()
+    return str(value or "").strip()
+
+
+PROVIDER = (_value("LLM_PROVIDER") or "mantle").lower()
+
+if PROVIDER == "mantle":
+    api_key = _value("AWS_BEARER_TOKEN_BEDROCK")
+    region = _value("AWS_REGION") or _value("REGION")
+    base_url = _value("MANTLE_BASE_URL")
+    MODEL = _value("ERGO_MODEL")
+    if not api_key or not MODEL or not (base_url or region):
+        raise RuntimeError("Mantle requires AWS_BEARER_TOKEN_BEDROCK, ERGO_MODEL and AWS_REGION or MANTLE_BASE_URL")
+    base_url = (base_url or f"https://bedrock-mantle.{region}.api.aws/v1").rstrip("/")
+    if base_url.endswith("/chat/completions"):
+        base_url = base_url.removesuffix("/chat/completions")
+    client = AsyncOpenAI(
+        api_key=api_key,
+        base_url=base_url,
+        timeout=settings.LLM_TIMEOUT,
+        max_retries=0,
+    )
+elif PROVIDER == "groq":
+    MODEL = settings.LLM_MODEL
+    client = AsyncGroq(
+        api_key=_value("GROQ_API_KEY"),
+        timeout=settings.LLM_TIMEOUT,
+        max_retries=0,
+    )
+else:
+    raise RuntimeError("LLM_PROVIDER must be mantle or groq")
+
 
 
 TextCallback = Callable[
@@ -29,7 +66,7 @@ async def generate_response(
 ):
 
     payload = {
-        "model": settings.LLM_MODEL,
+        "model": MODEL,
         "messages": messages,
         "temperature": settings.LLM_TEMPERATURE
     }
@@ -53,7 +90,7 @@ async def generate_streaming_response(
 ) -> LLMResponse:
 
     payload = {
-        "model": settings.LLM_MODEL,
+        "model": MODEL,
         "messages": messages,
         "temperature": settings.LLM_TEMPERATURE,
         "stream": True

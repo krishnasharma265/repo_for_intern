@@ -25,7 +25,8 @@ from llm.provider import (
 
 from mcp_client.client import get_mcp_session
 from mcp_client.adapter import get_llm_tools
-from agent.cart import CART_MUTATION_TOOLS, handle_cart_event
+from agent.cart import CART_MUTATION_TOOLS, handle_cart_event, snapshot, reconcile
+from agent.tool_executor import failure_reason
 
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,7 @@ async def run_agent(
     ]
 
     state.status = "running"
+    last_cart = None
 
     await emit_event(
         on_event,
@@ -239,6 +241,25 @@ async def run_agent(
                         available_tools=available_tools
                     )
 
+                    if execution.success and tool_name in CART_MUTATION_TOOLS | {"get_cart"}:
+                        cart = snapshot(execution.result)
+                        if cart is not None:
+                            last_cart = cart
+                        else:
+                            execution.success = False
+                            execution.failure = failure_reason(execution.result, tool_name)[0]
+
+                    checkout = None
+                    if execution.success and tool_name in CHECKOUT_PREVIEW_TOOLS:
+                        try:
+                            checkout = extract_checkout_preview(execution.result)
+                        except ValueError:
+                            execution.success = False
+                            execution.failure = "transient"
+                            await emit_event(on_event, "checkout.error", {
+                                "message": "Unable to prepare checkout summary"
+                            })
+
                     # 10. Store tool execution
 
                     state.tool_executions.append(
@@ -275,45 +296,11 @@ async def run_agent(
 
                     # 11. Handle checkout preparation
 
-                    if (
-                        tool_name in CHECKOUT_PREVIEW_TOOLS
-                        and execution.success
-                    ):
-
-                        try:
-
-                            checkout = extract_checkout_preview(
-                                execution.result
-                            )
-
-                            await emit_event(
-                                on_event,
-                                "checkout.prepared",
-                                {
-                                    **checkout.model_dump(
-                                        mode="json"
-                                    ),
-                                    "requires_confirmation": True
-                                }
-                            )
-
-                        except ValueError as e:
-
-                            logger.warning(
-                                "Checkout extraction failed: %s",
-                                type(e).__name__
-                            )
-
-                            await emit_event(
-                                on_event,
-                                "checkout.error",
-                                {
-                                    "message": (
-                                        "Unable to prepare "
-                                        "checkout summary"
-                                    )
-                                }
-                            )
+                    if checkout is not None:
+                        await emit_event(on_event, "checkout.prepared", {
+                            **checkout.model_dump(mode="json"),
+                            "requires_confirmation": True,
+                        })
 
                     # 12. Notify frontend about cart changes
 
@@ -321,6 +308,18 @@ async def run_agent(
                         execution=execution,
                         on_event=on_event
                     )
+
+                    if not execution.success:
+                        # Stop the entire batch before any retry or dependent operation.
+                        kind, reason = failure_reason(execution.result, tool_name)
+                        if kind == "uncertain":
+                            reason += " " + await reconcile(session, execution, last_cart, on_event)
+                        state.status = "failed"
+                        state.failure_kind = kind
+                        state.error = reason
+                        state.final_response = reason
+                        await emit_event(on_event, "response.completed", {"content": reason})
+                        return state
 
             # 13. Handle maximum iteration limit
 

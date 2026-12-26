@@ -1,6 +1,14 @@
+import { CartWarnings } from "@/components/cart/CartLine";
+import { RestaurantName } from "@/components/orders/OrderList";
 import { orderLabels } from "@/config/orderStatus";
 import { useLayoutEffect, useRef, useState, useEffect } from "react";
-import { CheckCircle2, MapPin, X, ShoppingBag } from "lucide-react";
+import {
+  CheckCircle2,
+  MapPin,
+  X,
+  ShoppingBag,
+  LoaderCircle,
+} from "lucide-react";
 import { useNavigate } from "react-router";
 import { useCheckout, critical, canReview } from "@/stores/checkout";
 import { useCart } from "@/stores/cart";
@@ -13,14 +21,17 @@ function CheckoutItems({ items }: { items: Preview["items"] }) {
   return (
     <ul className="divide-y divide-border">
       {items.map((i) => (
-        <li className="py-3 flex justify-between gap-3" key={i.id}>
+        <li
+          className="checkout-line flex justify-between gap-3 tabular-nums"
+          key={i.id}
+        >
           <div>
             <strong>{i.name}</strong>
-            <p className="text-sm text-zinc-600">
+            <p className="text-sm text-secondary">
               {i.quantity} × {rupees(i.unit_price)}
             </p>
           </div>
-          <strong>{rupees(i.total_price)}</strong>
+          <strong className="shrink-0">{rupees(i.total_price)}</strong>
         </li>
       ))}
     </ul>
@@ -55,13 +66,14 @@ function OriginalApproval({ expires }: { expires: number }) {
   }, [expires]);
   if (ended)
     return (
-      <p role="status">
+      <p className="feedback tone-warning" role="status">
         The original approval expired. Check order status before another
         purchase.
       </p>
     );
   return (
     <button
+      className="outline-action"
       disabled={!canReview()}
       onClick={() => void useCheckout.getState().reviewOriginal()}
     >
@@ -71,10 +83,11 @@ function OriginalApproval({ expires }: { expires: number }) {
 }
 function CheckoutReview({ p }: { p: Preview }) {
   const { phase, consent, extra, approve, genie } = useCheckout();
+  const restaurant = useCart((s) => s.cart?.restaurant_name);
   const city = useAuth((s) => s.profile?.city);
   return (
     <>
-      <div className="bg-orange-50 p-4 rounded-card">
+      <div className="highlight-panel">
         <p className="text-primary-edge font-semibold flex items-center gap-2">
           <MapPin size={18} />
           Deliver to
@@ -83,24 +96,31 @@ function CheckoutReview({ p }: { p: Preview }) {
           {p.delivery_address} · {city}
         </p>
       </div>
-      <h3 className="mt-5 font-semibold flex items-center gap-2">
+      <h3 className="checkout-restaurant font-semibold flex items-center gap-2">
         <ShoppingBag size={18} />
-        Restaurant {p.restaurant_id}
+        {restaurant || "Restaurant unavailable"}
       </h3>
       <CheckoutItems items={p.items} />
-      <div className="border-t border-border pt-3 flex justify-between">
+      <div className="border-t border-border pt-2 flex justify-between tabular-nums">
         <span>Subtotal</span>
         {rupees(p.subtotal)}
       </div>
       {p.budget_exceeded && (
-        <p className="text-primary-edge mt-2">Above your profile budget</p>
+        <p className="text-warning text-sm font-semibold mt-1">
+          Above your profile budget
+        </p>
       )}
-      <p className="mt-4 text-sm text-zinc-600">
+      <p className="mt-2 text-sm text-secondary">
         {genie && "Genie prepared this review. "}Simulated order · No payment
         will be taken.
       </p>
-      <fieldset disabled={phase !== "review"} className="mt-3 text-sm">
-        <legend className="sr-only">Order approval</legend>
+      <fieldset disabled={phase !== "review"} className="approval text-sm">
+        <legend className="font-bold">
+          Order approval{" "}
+          {p.requires_extra_confirmation
+            ? "· Both checks required"
+            : "· Required"}
+        </legend>
         <label>
           <input
             type="checkbox"
@@ -111,14 +131,14 @@ function CheckoutReview({ p }: { p: Preview }) {
           {rupees(p.total_amount)}.
         </label>
         {p.requires_extra_confirmation && (
-          <label className="bg-orange-50 p-3 rounded-control">
+          <label className="tone-warning">
             <input
               type="checkbox"
               checked={extra}
               onChange={(e) => approve(e.target.checked, true)}
             />
-            This order exceeds ₹2,000. I separately approve the high-value
-            order.
+            This order exceeds ₹2,000. I separately approve the high-value order
+            of {rupees(p.total_amount)}.
           </label>
         )}
       </fieldset>
@@ -128,12 +148,18 @@ function CheckoutReview({ p }: { p: Preview }) {
 function OrderSuccess({ order: o }: { order: Receipt }) {
   return (
     <>
-      <CheckCircle2 className="text-green-700 mb-3" size={36} />
-      <p className="font-semibold">
-        Restaurant {o.restaurant_id} · {orderLabels[o.status].label}
-      </p>
-      <p className="text-sm text-zinc-600 mt-1">Order {o.id}</p>
-      <p className="my-4">
+      <div className="receipt-summary">
+        <CheckCircle2 aria-hidden className="text-success" size={32} />
+        <div className="min-w-0">
+          <p className="font-semibold">
+            <RestaurantName id={o.restaurant_id} /> ·{" "}
+            {orderLabels[o.status].label}
+          </p>
+          <p className="text-sm text-secondary mt-1 select-all">Order {o.id}</p>
+        </div>
+      </div>
+      <p className="my-3 flex items-start gap-2">
+        <MapPin size={18} aria-hidden className="text-primary-edge mt-1" />
         {o.delivery_address} · {o.delivery_city}
       </p>
       {!orderLabels[o.status].terminal && (
@@ -150,10 +176,12 @@ function OrderSuccess({ order: o }: { order: Receipt }) {
           total_price: i.subtotal,
         }))}
       />
-      <p className="font-bold text-lg">
+      <p className="font-bold text-section tabular-nums border-t border-border pt-2">
         Order total · {rupees(o.total_amount)}
       </p>
-      <p className="text-sm mt-4">Simulated order. No payment was taken.</p>
+      <p className="text-sm text-secondary mt-2">
+        Simulated order. No payment was taken.
+      </p>
     </>
   );
 }
@@ -236,9 +264,14 @@ function ReviewModal({ leave, profile }: Props) {
       </header>
       <section
         key={s.phase === "success" ? "receipt" : "review"}
-        className="min-h-0 overflow-y-auto"
+        className="checkout-body"
       >
-        {s.phase === "loading" && <p role="status">Loading checkout…</p>}
+        {s.phase === "loading" && (
+          <p role="status" className="loading-inline">
+            <LoaderCircle className="spinner" aria-hidden />
+            Loading checkout…
+          </p>
+        )}
         {s.preview && s.expires && !working && (
           <>
             <p>
@@ -250,28 +283,31 @@ function ReviewModal({ leave, profile }: Props) {
         )}
         {s.preview && <CheckoutReview p={s.preview} />}
         {s.order && <OrderSuccess order={s.order} />}
-        {(s.order || unknown) && (
-          <div className="order-row mt-3">
-            {s.order && (
-              <button
-                className="primary-action"
-                onClick={() => view("/orders/" + s.order?.id)}
-              >
-                Track Order
-              </button>
-            )}
-            <button className="food-link" onClick={() => view("/orders")}>
-              View Orders
-            </button>
-          </div>
+        {s.error && (
+          <p
+            className={
+              s.phase === "expired"
+                ? "feedback tone-warning"
+                : "feedback tone-error"
+            }
+            role="alert"
+          >
+            {s.error}
+          </p>
         )}
-        {s.error && <p role="alert">{s.error}</p>}
+        {s.error &&
+          (s.remedy === "cart" || s.remedy === "profile") &&
+          cart.cart?.items.map((item) => (
+            <CartWarnings key={item.id} item={item} />
+          ))}
         {unknown && (
-          <div role="status">
+          <div role="status" className="feedback tone-warning">
+            <p className="font-bold mb-2">
+              Your order may have been placed. Don’t order again.
+            </p>
             <p>
-              Your order may have been placed. Don’t order again. Check the
-              result here before leaving this session. Reloading, logout or
-              session expiry clears recovery information.
+              Check the result here before leaving this session. Reloading,
+              logout or session expiry clears recovery information.
             </p>
             <p className="mt-3">
               {s.phase === "checking"
@@ -280,11 +316,19 @@ function ReviewModal({ leave, profile }: Props) {
             </p>
           </div>
         )}
+        {unknown && (
+          <button
+            className="outline-action mt-3"
+            onClick={() => view("/orders")}
+          >
+            View Orders
+          </button>
+        )}
       </section>
       <footer className="border-t border-border grid gap-3">
         {s.preview && (
           <>
-            <div className="flex justify-between flex-wrap gap-2 text-lg font-bold">
+            <div className="flex justify-between flex-wrap gap-2 text-section font-bold tabular-nums">
               <span>Final total</span>
               {rupees(s.preview.total_amount)}
             </div>
@@ -298,7 +342,7 @@ function ReviewModal({ leave, profile }: Props) {
               </div>
             ) : (
               <button
-                className="primary-action disabled:opacity-50"
+                className="primary-action"
                 disabled={
                   !ready ||
                   !s.consent ||
@@ -314,23 +358,49 @@ function ReviewModal({ leave, profile }: Props) {
           </>
         )}
         {s.error &&
-          (s.missing ? (
-            <button
-              className="primary-action"
-              onClick={() => {
-                s.close();
-                profile();
-                navigate("/profile", { state: { checkout: true } });
-              }}
-            >
-              Complete profile
+          (s.remedy === "signin" ? (
+            <button className="primary-action" onClick={() => view("/login")}>
+              Sign in again
             </button>
+          ) : s.remedy === "profile" ? (
+            <>
+              <button
+                className="primary-action"
+                onClick={() => {
+                  s.close();
+                  profile();
+                  navigate("/profile", { state: { checkout: true } });
+                }}
+              >
+                {s.missing ? "Complete profile" : "Update profile"}
+              </button>
+              {!s.missing && (
+                <button className="outline-action" onClick={s.close}>
+                  Review cart
+                </button>
+              )}
+            </>
+          ) : s.remedy === "cart" || s.remedy === "browse" ? (
+            <>
+              <button className="primary-action" onClick={s.close}>
+                Review cart
+              </button>
+              <button
+                className="outline-action"
+                onClick={() => {
+                  s.close();
+                  leave(true);
+                }}
+              >
+                Browse food
+              </button>
+            </>
           ) : ready ? (
             <button className="primary-action" onClick={() => void s.start()}>
               Refresh checkout
             </button>
           ) : (
-            <button onClick={s.close}>
+            <button className="outline-action" onClick={s.close}>
               {!auth.session?.mcp
                 ? "Reconnect Genie"
                 : cart.sync === "error"
@@ -347,9 +417,18 @@ function ReviewModal({ leave, profile }: Props) {
           </button>
         )}
         {s.order && (
-          <>
+          <div className="receipt-actions">
             <button
               className="primary-action"
+              onClick={() => view("/orders/" + s.order?.id)}
+            >
+              Track Order
+            </button>
+            <button className="outline-action" onClick={() => view("/orders")}>
+              View Orders
+            </button>
+            <button
+              className="ghost-action"
               onClick={() => {
                 s.close();
                 leave(true);
@@ -358,6 +437,7 @@ function ReviewModal({ leave, profile }: Props) {
               Continue browsing
             </button>
             <button
+              className="ghost-action"
               onClick={() => {
                 s.close();
                 leave(false);
@@ -365,7 +445,7 @@ function ReviewModal({ leave, profile }: Props) {
             >
               Return to Genie
             </button>
-          </>
+          </div>
         )}
       </footer>
     </dialog>

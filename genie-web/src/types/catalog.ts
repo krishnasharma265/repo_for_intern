@@ -16,6 +16,8 @@ export type Diet = "veg" | "egg" | "nonveg";
 export type Dish = {
   id: string;
   restaurant_id: string;
+  restaurant_name?: string;
+  restaurant_city?: string;
   name: string;
   veg_type: Diet;
   jain_friendly: boolean;

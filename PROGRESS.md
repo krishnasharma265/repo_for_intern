@@ -1,3 +1,69 @@
+# Phase 8.4 · Agent reliability and evaluation
+
+**Deployment blocked.** In disposable PostgreSQL, scripted duplicate adds with legacy Ggc produced 40 attempts over 10 iterations. Commerce returned a generic city conflict, MCP dropped the detail and Genie continued after failure. Failed writes also triggered ambiguous refresh notices. With the repair, one unsupported-city rejection ends the turn, invalidates checkout and links to profile correction. No persistent Stop state reproduced. Unknown writes get a read without replay. Failed turns remain unsaved. The iteration cap and explicit approval remain intact.
+
+- 29 Python and 142 targeted frontend tests passed. Loopback SSE with scripted model verified rejection, correction and normal checkout. TypeScript, ESLint, build and whitespace checks passed. Vite retains its chunk warning.
+- [Evaluation details](evals/README.md) cover the 21-tool contract, isolated migration and seed, timeout and quota handling. Groq produced 0 automatic passes, 7 failures, 6 manual reviews and 1 provider error in 14 attempts. 26 skipped. Cases 3 and 12 recommended recorded allergens. No orders were placed in the model run. Resolve recommendation safety, complete the evaluation after quota renewal and restore public OAuth DNS before deployment.
+
+# Phase 8.3 · Manual acceptance bug fixes
+
+**Local verification passed. Deployment remains blocked by the public OAuth issuer DNS issue from Phase 8.2.** Added GFM rendering, numbered Genie guidance, Commerce restaurant names, delivery city validation and saved-city reminders. Cart and checkout now explain affected items and provide relevant recovery actions. No schema migration. Restored the documented Genie allowlist after a local full-profile addition failed its security contract test.
+
+- 167 targeted frontend tests and 8 targeted Python tests passed, including isolated PostgreSQL checkout and MCP restrictions. TypeScript, ESLint, production build and whitespace checks passed. Vite warned about the 553.24 kB JS chunk (171.18 kB gzip).
+- A configured Groq search returned five numbered Pune dishes with catalog-matched restaurants, prices and ratings. The saved city stayed Mumbai and the stored answer retained its line breaks. Chromium checked a seeded Markdown conversation at 320 and 390 px, profile validation, header synchronization, conflict recovery and an unchecked compatible preview. Four captures are in `genie-web/artifacts/phase-8.3/`.
+- Both 72.2 values pass numeric bounds. Geographic matching is unverifiable from this catalog. Allergen labels are exact and missing labels cannot establish safety. See [acceptance notes](docs/FRONTEND_INTEGRATION_GAPS.md#phase-83-acceptance-fixes). Only isolated test data was used.
+
+# Phase 8.2 · Final integration and security verification
+
+**Phase 9.1 deployment BLOCKED by public OAuth discovery.** The configured ngrok resource metadata matched and advertised the configured issuer. The issuer hostname failed DNS twice from this environment. Public authorization and native Claude Desktop, Cursor and Inspector checks remain pending. See [integration evidence](docs/FRONTEND_INTEGRATION_GAPS.md) and [deployment prerequisites](docs/SECURITY.md).
+
+- Migrated and seeded isolated PostgreSQL 18 (120 restaurants, 3,000 dishes), then cloned the initialized database for live services. Commerce, MCP, Genie, OAuth and Vite ran on separate loopback ports. Existing listeners and development data were untouched. All temporary services stopped.
+- 27 pytest cases passed after correcting the one failing checkout case and rerunning it. Two nested subtests also passed. 13 standalone probes passed (four OAuth repositories, token persistence, Commerce authentication, five MCP probes and two Genie scripts). The delegated probe used a temporary port adjustment. Reused Phase 6.12.5 frontend results. Targeted Chromium and protocol checks are reported separately.
+- Restored the documented Genie cart event. Real Groq tool calls and Commerce data verified discovery, filtering and cart changes. Chromium confirmed live sync, manual quantity, explicit approval, one ₹456 placement, history and delivery. Three separate synthetic accounts produced three distinct simulated orders including response-loss scenarios. No payment or production order.
+
+# Phase 8.1 · Database migration repair
+
+**Clean initialization verified. Ready for Phase 8.2.** This supersedes earlier migration blocker notices. The initial schema created `ck_dish_spice_level`, revision `87bc6c7d3e41` removed it and two empty revisions left it absent. Reproduced the unconditional second drop failure. A later revision cannot run before that failure. Both revisions appear in local `origin/main` history (8313147). Deployment status is unknown. Preserved IDs and made only the second drop conditional in `d8838e4353e1`. Its downgrade now matches the parent. Removed the shadowed simulator function while retaining the effective timestamp logic.
+
+- Fresh PostgreSQL 17.12 Alpine and 18.6 reached the sole head `f37c9927a481` with no pending Alembic changes. Verified 12 Commerce tables plus version tracking, 29 public indexes and 21 checks. The spice check is absent.
+- On 18.6, both parent variants (check present or absent), the old `a74e04e68840` state and head converged to matching public schemas with unchanged catalog row digests. Empty-schema downgrade and re-upgrade passed. Repeated seed and OAuth migrations passed. OAuth created six application tables and its migration ledger.
+- Six temporary pytest checks passed on each version covering schema, both JSON datasets (120 restaurants, 3,000 dishes), OAuth initialization, Commerce lifespan and health, and simulator equivalence across statuses and timing boundaries. No orders placed. See [setup and compatibility](README.md#database-initialization).
+- No known clean initialization blocker remains. Existing deployments were untouched. Live OAuth and MCP verification remains pending for Phase 8.2.
+
+# Phase 6.12.5 · Final UI verification
+
+**Frontend READY WITH LIMITATIONS. Deployment blocked.** The corrected checkout assertion typechecks. All 201 unit tests and 47 existing Chromium cases passed, plus a temporary 1280×568 layout case. Two stream cases passed on rerun after moving a temporary visibility check to session expiry. Typecheck, lint, build, formatting and whitespace checks passed. Five final screenshots reviewed. No product changes required.
+
+JS 501.29 kB (156.25 kB gzip) exceeds Vite’s 500 kB threshold. See [verification notes](genie-web/README.md#phase-6125-verification). Physical devices, screen readers and live services remain unverified. Historical Alembic revisions 87bc6c7d3e41 and d8838e4353e1 both drop `ck_dish_spice_level`, blocking clean deployment.
+
+# Phase 6.12.4 · Commerce UI refinement
+
+Cart controls, checkout approvals and recovery, confirmed receipts, order history and tracking, and profile forms now use the shared theme. Checkout hides the open cart drawer and short dialogs scroll as one region. Commerce data and consent rules are unchanged.
+
+97 targeted unit tests and 21 mocked Chromium cases passed. Six screenshots reviewed in `genie-web/artifacts/phase-6.12.4/`. ESLint and Vite passed. TypeScript flagged a duplicate high-value assertion inside the expired case. Removed it after the single check. Recheck types during 6.12.5 full regression.
+
+# Phase 6.12.3 · Core UI refinement
+
+**Complete. READY WITH LIMITATIONS for 6.12.4, pending approval.** Compact renewal, registration guidance, clearer navigation and mobile Browse, refined Genie chat, responsive tool disclosures and food cards now use the shared theme. The cart notice occupies its own space above the scrolling catalog. Consecutive failures retain distinct errors with one shared retry caution. No service, auth flow, API or store changes.
+
+115 targeted unit tests and 24 distinct Chromium cases passed, including seven repeated checks after the catalog region adjustment. Lint, typecheck and production build passed. Eight ignored captures in `genie-web/artifacts/phase-6.12.3/` used controlled fixtures only. Real keyboards and screen readers remain unverified. Full regression deferred to 6.12.5. See the [updated plan](docs/frontend/refinement/IMPLEMENTATION_PLAN.md).
+
+# Phase 6.12.2 · Global design system and branding
+
+**Complete. READY WITH LIMITATIONS for Phase 6.12.3 Authentication and Reauthentication Refinement, pending approval.** [Shared styles](docs/frontend/refinement/DESIGN_SYSTEM.md) extend the existing Tailwind theme. Orange actions retain dark labels. Form controls, focus, typography, surfaces, badges, loading indicators and native overlays share semantic values. Changes to client components are presentational and accessibility-related. No change to service code, OAuth, authentication flow, stores, request or checkout logic.
+
+**Verification.** Typecheck, lint, 200 Vitest cases, 47 Chromium Playwright cases including three new foundation checks, production build, formatting and diff whitespace passed. Synthetic fixtures and local loopback only. No real orders or database changes. The visual capture pass used 64 separate fixture journeys and a catalog recheck. All 96 Git-ignored images in `genie-web/artifacts/phase-6.12.2/after/` were visually inspected. Compared with 6.12.1, secondary text and the composer edge are stronger, disabled controls are neutral, prompts are flatter and badges share spacing. Short-height consent, receipt clipping, sticky catalog overlap and inline renewal remain [follow-up work](docs/frontend/refinement/IMPLEMENTATION_PLAN.md#foundation-handoff).
+
+**Limits.** Automated checks cover selected rendered color pairs, keyboard paths, reduced motion, forced colors and simulated 200% CSS zoom in Chromium. Physical devices, screen readers, true browser zoom and other engines remain unverified. Live OAuth and Claude were outside this phase.
+
+# Phase 6.12.1 · UI audit and design direction
+
+**Audit complete. Awaiting explicit approval for 6.12.2.** UI refinement resumed after OAuth integration. The [audit](docs/frontend/refinement/UI_AUDIT.md), [direction](docs/frontend/refinement/DESIGN_DIRECTION.md), [design system](docs/frontend/refinement/DESIGN_SYSTEM.md), [component proposals](docs/frontend/refinement/COMPONENT_REFINEMENT.md) and [roadmap](docs/frontend/refinement/IMPLEMENTATION_PLAN.md) document the baseline. No redesign or service changes in this phase.
+
+**OAuth status.** Earlier public discovery, PKCE authorization, token verification, MCP initialization, tool listing and authenticated whoami passed through the configured tunnels. Local Genie JWT and Inspector-style connections passed. Claude’s browser authorization remains manual. The MCP instance and replacement tunnel launched for that verification were subsequently stopped. Public availability depends on current tunnel URLs and running services. See [restart configuration](README.md#claude-mcp-connectivity). OAuth was not retested during this audit.
+
+**Visual evidence.** 90 ignored Chromium PNGs under `genie-web/artifacts/phase-6.12.1/before/` cover all six requested sizes and supplemental stress cases. 200 Vitest tests and 50 initial Playwright capture cases passed. Additional captures and the corrected desktop locator are detailed in the audit. Synthetic browser fixtures only. No development database access or real orders. Prioritize the sticky catalog notice, cropped receipt and renewal actions, and short-height consent visibility. Screen-reader, zoom and real-device checks remain open.
+
 # Phase 6.11 · Order tracking and history
 
 **Complete. READY WITH LIMITATIONS for Phase 6.12 UI Refinement, pending approval.**
@@ -176,17 +242,12 @@ alembic current
 
 Upgrade adds CONFIRMED to confirmation_status_enum without rewriting existing rows. Restart services after commit. Downgrade with `alembic downgrade a74e04e68840` only after stopping writers and verifying no CONFIRMED rows exist. It rebuilds the enum and casts the column under a table lock. The cast refuses any remaining CONFIRMED value and rolls back. Check stored statuses even for expired approvals. Expiry alone does not update their status. Never discard approvals to force downgrade.
 
-**Historical fresh-install issue.** Revisions `87bc6c7d3e41` and `d8838e4353e1` both remove ck_dish_spice_level. Fresh `alembic upgrade head` failed on the second removal. The original migrations are unchanged. For an empty isolated test database only, the tested bootstrap was to upgrade to `bb02b2b019af`, verify the constraint was absent, execute the following SQL against that test database and then run `alembic upgrade head`. The second historical removal consumes the temporary constraint. Do not use this workaround on an existing deployment.
-
-```sql
-ALTER TABLE dishes ADD CONSTRAINT ck_dish_spice_level
-CHECK (spice_level BETWEEN 1 AND 5) NOT VALID;
-```
+**Resolved in Phase 8.1.** Earlier isolated tests temporarily restored the spice constraint after `bb02b2b019af`. That workaround is obsolete. Use the [database setup instructions](README.md#database-initialization).
 
 ## Verification record
 
 - Python 3.14.4, MCP SDK 2.4.1, PostgreSQL 18.6 on a private Unix socket with TCP disabled. The sandbox blocked socket binding and connections. Approved test commands ran outside it. No production or existing development database was touched. The isolated server was stopped and its files retained.
-- After the bootstrap above, upgrade, downgrade to the previous head and re-upgrade passed. A separate downgrade with CONFIRMED test rows failed as designed. `alembic current` remained at `f37c9927a481`.
+- After the historical test bootstrap, upgrade, downgrade to the previous head and re-upgrade passed. A separate downgrade with CONFIRMED test rows failed as designed. `alembic current` remained at `f37c9927a481`.
 - Final command from the repository root was `python -m pytest -p no:cacheprovider -q mcp_server/tests --tb=short --show-capture=no --disable-warnings`. **18 passed, 0 failed, 0 skipped in 12.61 seconds.** A pytest-asyncio fixture scope deprecation warning was emitted.
 - `test_auth_flow.py` covers issuance, delegation, invalid claims, scope escalation, pagination and mocked dispatch. `test_genie_contracts.py` checks actual registry schemas, policy denial, invalid arguments, SSE framing, Unicode deltas, save and agent errors, simulated heartbeat timeout and generator closure.
 - `test_checkout_integration.py` uses real loopback Commerce, the MCP Streamable HTTP app and the Genie chat router. Groq is replaced by a deterministic model. It exercises two users, both audiences, session ownership, search, menu, all cart operations, streaming cart and preview events, history persistence, consent and extra approval, bad amounts and hashes, pending, expired and stale approvals, foreign access, concurrent replay, a second stale approval, order detail and tracking.

@@ -58,10 +58,10 @@ export function Composer({ input, draft, onChange, onSend, onStop }: Props) {
           <button
             type="button"
             aria-label="Stop generation"
-            className="send"
+            className="send stop-action"
             onClick={onStop}
           >
-            <Square size={17} fill="currentColor" />
+            <Square aria-hidden size={16} fill="currentColor" /> Stop
           </button>
         ) : (
           <button
@@ -71,7 +71,7 @@ export function Composer({ input, draft, onChange, onSend, onStop }: Props) {
             aria-describedby="composer-hint"
             disabled={!onSend || !valid}
           >
-            <ArrowUp size={21} strokeWidth={2.4} />
+            <ArrowUp aria-hidden size={20} />
           </button>
         )}
       </div>
@@ -83,7 +83,7 @@ export function Composer({ input, draft, onChange, onSend, onStop }: Props) {
           ? "Wait for the cart update before sending."
           : !onSend
             ? "Reconnect Genie to send."
-            : "Genie uses AI. Check important details before ordering."}
+            : "Genie uses AI. Check details before ordering."}
         {length > 4000 && (
           <span role="alert" className="text-error">
             Limit your message to 4,000 characters.

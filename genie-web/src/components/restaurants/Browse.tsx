@@ -1,8 +1,9 @@
+import { useAuth } from "@/stores/auth";
 import { useCart, blocked } from "@/stores/cart";
 import type { AddIntent } from "@/types/catalog";
 import { diets } from "./catalogFormat";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Search } from "lucide-react";
 import {
   getRestaurant,
   getRestaurantMenu,
@@ -24,13 +25,22 @@ import "@/styles/catalog.css";
 function Feedback({ status, next }: { status: string; next: () => void }) {
   if (status === "loading")
     return (
-      <p className="py-6" role="status">
-        Loading catalog…
-      </p>
+      <div role="status">
+        <p className="loading-inline py-3">
+          <LoaderCircle className="spinner" aria-hidden /> Loading catalog…
+        </p>
+        <div aria-hidden className="food-grid">
+          <div className="skeleton h-28" />
+          <div className="skeleton h-28 max-sm:hidden" />
+        </div>
+      </div>
     );
   if (status === "error")
     return (
-      <div role="alert">
+      <div
+        role="alert"
+        className="feedback tone-error flex flex-wrap items-center justify-between gap-2"
+      >
         Couldn’t load the catalog.{" "}
         <button className="food-link" onClick={next}>
           Try again
@@ -62,17 +72,23 @@ function Results<T extends { id: string }>({
     <>
       {data &&
         (data.total === 0 ? (
-          <p role="status" className="py-6">
+          <p role="status" className="surface-card empty-state text-secondary">
             No {label} found. Try changing your filters.
           </p>
         ) : (
           <>
-            <p role="status" className="mb-3 text-sm">
+            <p
+              role="status"
+              className="mb-3 text-sm font-medium text-secondary"
+            >
               {data.items.length} of {data.total} {label}
             </p>
             {children(data.items)}
             {data.offset + data.limit < data.total && status === "ready" && (
-              <button className="food-link mx-auto mt-3" onClick={next}>
+              <button
+                className="outline-action mt-5 flex mx-auto"
+                onClick={next}
+              >
                 Load more
               </button>
             )}
@@ -87,7 +103,9 @@ type Actions = { open: (id: string) => void; inspect: (dish: Dish) => void };
 function useAdd() {
   const state = useCart();
   return {
-    disabled: !!blocked(state),
+    disabled:
+      useAuth((s) => s.profile?.delivery_city_supported) === false ||
+      !!blocked(state),
     adding: state.pending?.kind === "add" ? state.pending.dish_id : undefined,
     onAdd: (intent: AddIntent) =>
       void state.mutate({ kind: "add", ...intent, quantity: 1 }),
@@ -263,7 +281,7 @@ function Menu({ id, ...actions }: Actions & { id: string }) {
   return result.data ? (
     <>
       <RestaurantCard restaurant={result.data} />
-      <h2 className="text-xl font-bold mt-5">Menu</h2>
+      <h2 className="text-section font-bold mt-5">Menu</h2>
       <SearchPanel {...actions} owner={result.data} />
     </>
   ) : (
@@ -319,56 +337,55 @@ export function Browse({ city, close }: { city?: string; close: () => void }) {
     back.current?.scrollIntoView?.({ block: "start" });
   }, [place, dish]);
   return (
-    <section className="food-browser" aria-label="Food catalog">
-      <button
-        ref={back}
-        className="food-link"
-        onClick={() =>
-          dish ? setDish(undefined) : place ? setPlace(undefined) : close()
-        }
-      >
-        <ArrowLeft size={17} />
-        Back to {dish && place ? "menu" : place || dish ? "results" : "chat"}
-      </button>
-      <h1 className="font-bold text-2xl">
-        {dish ? "Dish details" : place ? "Restaurant details" : "Browse food"}
-      </h1>
-      <p className="mb-4 text-sm text-zinc-600">
-        Commerce catalog · Separate from Genie’s chat results
-      </p>
+    <section aria-label="Food catalog" className="flex min-h-0 flex-1 flex-col">
       {(blocked(cart) || cart.message) && (
-        <p
-          role="status"
-          className="sticky top-0 z-10 rounded-control bg-orange-100 text-primary-edge p-3 mb-3 text-sm font-medium"
-        >
+        <p role="status" className="catalog-notice feedback tone-pending">
           {blocked(cart) ?? cart.message}
         </p>
       )}
-      <div hidden={!!place || !!dish}>
-        <div className="food-tabs">
-          {["Restaurants", "Dishes"].map((name, i) => (
-            <button
-              key={name}
-              aria-pressed={restaurants === (i === 0)}
-              onClick={() => setRestaurants(i === 0)}
-            >
-              {name}
-            </button>
-          ))}
+      <div className="food-browser">
+        <button
+          ref={back}
+          className="food-link"
+          onClick={() =>
+            dish ? setDish(undefined) : place ? setPlace(undefined) : close()
+          }
+        >
+          <ArrowLeft size={17} />
+          Back to {dish && place ? "menu" : place || dish ? "results" : "chat"}
+        </button>
+        <h1 className="font-bold text-page">
+          {dish ? "Dish details" : place ? "Restaurant details" : "Browse food"}
+        </h1>
+        <p className="mb-4 text-sm text-secondary">
+          Separate from Genie’s chat results
+        </p>
+        <div hidden={!!place || !!dish}>
+          <div className="food-tabs">
+            {["Restaurants", "Dishes"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={restaurants === (i === 0)}
+                onClick={() => setRestaurants(i === 0)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <SearchPanel
+            key={String(restaurants)}
+            restaurants={restaurants}
+            city={city}
+            {...actions}
+          />
         </div>
-        <SearchPanel
-          key={String(restaurants)}
-          restaurants={restaurants}
-          city={city}
-          {...actions}
-        />
+        {place && (
+          <div hidden={!!dish}>
+            <Menu key={place} id={place} {...actions} />
+          </div>
+        )}
+        {dish && <Details selection={dish} open={actions.open} />}
       </div>
-      {place && (
-        <div hidden={!!dish}>
-          <Menu key={place} id={place} {...actions} />
-        </div>
-      )}
-      {dish && <Details selection={dish} open={actions.open} />}
     </section>
   );
 }

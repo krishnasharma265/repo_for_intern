@@ -1,0 +1,6 @@
+httpx
+python-dotenv
+pydantic-settings
+groq
+mcp[cli]>=2,<3
+jsonschema

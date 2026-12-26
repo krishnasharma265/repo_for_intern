@@ -1,6 +1,32 @@
 # Frontend integration gaps
 
-**READY WITH LIMITATIONS** on revision `f37c9927a481`. The [verification record](../PROGRESS.md) covers live loopback services with a mocked model.
+## Checkout preview verification
+
+Both entry points verify a fresh Commerce preview. Genie omits line IDs in the SSE hint. Commerce supplies them for review. A 22-second isolated cart lock reproduced the generic error when the 20-second browser deadline expired. An active review now repeats that GET once on timeout. Confirmation and placement are never retried automatically. Chromium verified both delayed paths, a simulated ₹228 order, ₹2,280 dual consent and a city rejection. The model decision was scripted after Mantle returned no tool call. The original browser failure remains unattributed without its request status or timing.
+
+## Phase 8.3 acceptance fixes
+
+Streaming and saved content preserved newlines. React Markdown now parses GFM tables in a keyboard-scrollable region. Numbered recommendations are the default prompt format. Previously malformed one-line prose is preserved as submitted. Restaurant names come from Commerce joins or the existing detail lookup. Genie search results keep the saved delivery city separate from temporary search context. The browser supplies the saved-city reminder. Full profile access stays outside Genie's model tool list.
+
+On an isolated pre-fix profile, Ggc was accepted and checkout returned 409 with `Restaurant is outside your delivery city`. The client replaced that detail with a generic error. City selection, conflict labels and safe recovery actions now distinguish this case from diet and allergen restrictions. The Mumbai combo tested was non-vegetarian with recorded gluten and egg. No milk conflict was inferred. See [Commerce rules](API_CONTRACTS.md#service-rules). Public OAuth DNS remains unresolved.
+
+**Phase 8.2 · Local workflow verified. Public OAuth blocked.** Commerce, MCP, Genie, OAuth and React used isolated loopback ports 18000–18003 and 15173. The services passed HTTP or authenticated MCP health checks. Phase 8.1 resolved the fresh migration conflict.
+
+Chromium registered a synthetic customer and signed in with both audiences. Commerce stored a Pune delivery profile, vegetarian diet and ₹500 budget. The configured Groq model called restaurant search, menu retrieval, filtered dish search and cart tools. An independent MCP query returned three matching vegetarian dishes at or below ₹250. The browser probe lost the final stream body on the first add. Commerce had one D0251, so the probe signed in again without repeating the mutation. An independent session verified live cart synchronization and a completed response. The first session reloaded 16 stored messages.
+
+The previous Genie emitter sent a bare cart or an unsupported refresh event. It now sends the documented [cart.updated](STREAMING_EVENTS.md) payload. Failed mutations and unreadable results request a refresh. Failed reads remain silent. The checkout regression and live cart flow passed after correction.
+
+Manual quantity change to two, preview, unchecked consent, approval and one ₹456 placement succeeded. Order history and all five stored milestones through delivery matched. A dropped response triggered read-only reconciliation before a manual recovery button was needed. A separate approved recovery test verified the receipt with one write. A simulated tracking 503 showed an alert and recovered on the next poll.
+
+### Pending public client checks
+
+Restore a resolvable HTTPS issuer first. Match the root and OAuth server issuer exactly, including trailing slash, and match the public resource including `/mcp`. Restart affected services. Use an isolated public test target with synthetic credentials. Run `(cd mcp_server && python -m tests.test_oauth_discovery)` in the activated environment before connecting.
+
+1. In Claude Desktop add a custom connector pointing to the full public MCP URL. In Cursor configure a remote MCP server with that URL. In Inspector choose Streamable HTTP and enter the same URL. Test each independently.
+2. Connect, complete the browser login, review requested permissions and approve only the needed scopes. Verify the callback returns to that client.
+3. List tools and call `whoami` with `{}`. Check the expected synthetic identity and OAuth authentication. Revoke access and verify the old session cannot call tools. Record the client and version.
+
+No native client was verified in this phase. SDK requests with Claude and local Inspector origins succeeded. A local SDK probe cannot prove native browser authorization.
 
 ## Resolved in Phase 6.0.1
 
@@ -15,7 +41,6 @@
 
 | Severity | Evidence and frontend impact | Recommended resolution | Backend change? |
 |---|---|---|---|
-| High for new environments | Historical revisions `87bc6c7d3e41` and `d8838e4353e1` remove the same constraint. Empty database upgrades fail. | See test bootstrap in PROGRESS.md and approve a separate historical migration repair. | Yes for automatic bootstrap |
 | High | `backend/main.py` and `genie/main.py` lack CORS setup. Direct cross-origin browser calls can fail preflight. | Use the selected Vite and production same-origin proxy strategy in SECURITY.md. Browser validation is pending. | No with gateway |
 | High | `backend/routes/auth.py` and `services/genie_auth.py` under backend require separate audiences across features. Login returns one token and there is no refresh route. | Plan separate authenticated sessions and reauthentication. Never expose exchange credentials. | No for separate login, yes for new issuance flows |
 | High | `backend/routes/genie.py` accepts owner-authored turns including tool messages. `genie/agent/tool_executor.py` permits clear_cart without independent consent proof. | Treat history as untrusted and require verified intent for destructive actions. Review persistence permissions. | Yes for server enforcement |
@@ -53,13 +78,11 @@ The browser observes its active Genie stream and explicit Commerce reads. There 
 ## Phase 6.10 checkout boundaries
 
 - The preview has no expires_at. The five-minute period starts with confirmation. Confirmation expiry can be shown during placement or recovery. The backend remains authoritative after lock waits.
-- The cart and preview identify the restaurant by ID. Checkout displays this reference, supplied dish names and decimal totals. There is no payment processor or verified paid state.
+- The cart and preview identify the restaurant by ID. Checkout displays the corresponding cart restaurant name, supplied dish names and decimal totals. There is no payment processor or verified paid state.
 - No lookup by confirmation exists. Read-only recovery examines the latest 20 owner summaries and candidate details. Missing or unavailable results cannot prove failure. The original confirmation can resolve to an existing order under server idempotency. A reload, logout or Commerce expiry removes the browser’s correlation context. Inspect existing orders through an authorized channel before repeating an uncertain purchase. Phase 6.11 provides history and tracking for manual inspection.
-- Existing fresh-database Alembic revisions attempt to remove ck_dish_spice_level twice. The disposable test used the documented isolated bootstrap. No production or development schema was changed. Deployment requires the confirmed enum revision f37c9927a481.
 
 ## Phase 6.11 order verification and remaining risks
 
-- **Deployment blocker** — historical revisions 87bc6c7d3e41 and d8838e4353e1 both drop ck_dish_spice_level. A clean Alembic upgrade still fails. The isolated regression bootstrap restores the constraint temporarily after bb02b2b019af to reach f37c9927a481. This does not establish deployability. Resolve migration history separately and verify a clean upgrade before deployment.
 - Commerce exposes no cancellation route and MCP registers no cancellation tool. CANCELLED is displayable. The simulator cannot produce it. No refunds, payment processing, GPS or live courier data are available.
-- The simulator module defines update_order_status twice. The later definition wins and separates catch-up timestamps by microseconds. The live cycle recorded each milestone once. Separate status and history reads may straddle a transition. Invalid snapshots leave the last known UI intact.
+- Phase 8.1 removed the shadowed simulator function. The active implementation separates catch-up timestamps by microseconds. The live cycle recorded each milestone once. Separate status and history reads may straddle a transition. Invalid snapshots leave the last known UI intact.
 - Catalog names may change. Offset pagination can shift during new placements. Refresh history to resynchronize. There is still no direct confirmation lookup. Live recovery verified one placement after a dropped response, with no replay.

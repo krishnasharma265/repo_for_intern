@@ -1,3 +1,4 @@
+import { ApiError } from "./http";
 import { authenticated } from "@/stores/auth";
 import {
   parsePreview,
@@ -9,9 +10,22 @@ import {
 } from "@/types/checkout";
 import { invalid, uuid } from "@/types/events";
 export async function getCheckoutPreview(signal?: AbortSignal) {
-  return parsePreview(
-    await authenticated.commerce("/cart/checkout", { signal }),
-  );
+  const read = () => authenticated.commerce("/cart/checkout", { signal });
+  try {
+    return parsePreview(await read());
+  } catch (error) {
+    // Only repeat a timed-out GET while the same review is still active.
+    // Closing, switching accounts or invalidating the cart aborts this signal.
+    if (
+      !signal ||
+      signal.aborted ||
+      !(error instanceof ApiError) ||
+      error.kind !== "cancelled" ||
+      error.detail !== "timeout"
+    )
+      throw error;
+    return parsePreview(await read());
+  }
 }
 export async function confirmCheckout(
   p: Preview,

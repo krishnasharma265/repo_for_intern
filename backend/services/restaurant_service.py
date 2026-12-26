@@ -11,6 +11,20 @@ from schema.restaurant import (
 )
 
 
+async def delivery_cities(db: AsyncSession) -> list[str]:
+    # A closed restaurant still belongs to the service area.
+    cities = await db.scalars(select(Restaurant.city).distinct().order_by(Restaurant.city))
+    return list(cities)
+
+
+async def supported_city(db: AsyncSession, value: str) -> str:
+    key = " ".join(value.split()).casefold()
+    for city in await delivery_cities(db):
+        if city.casefold() == key:
+            return city
+    raise HTTPException(status_code=422, detail="Unsupported delivery city")
+
+
 def distance_expression(latitude: float, longitude: float):
 
     cosine = (
@@ -56,7 +70,7 @@ async def search_restaurants(
 
         conditions.append(
             func.lower(Restaurant.city)
-            == filters.city.lower()
+            == filters.city.strip().lower()
         )
 
     if filters.cuisine:

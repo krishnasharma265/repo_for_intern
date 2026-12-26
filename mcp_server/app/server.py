@@ -41,6 +41,10 @@ resource_url = urlsplit(str(settings.OAUTH_RESOURCE_URL))
 allowed_hosts = ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*"]
 allowed_origins = ["http://127.0.0.1:*", "http://localhost:*", "https://claude.ai"]
 
+internal_url = urlsplit(str(settings.MCP_SERVER_URL))
+if internal_url.hostname:
+    allowed_hosts.append(internal_url.netloc)
+
 if resource_url.hostname:
     allowed_hosts.append(resource_url.netloc)
     allowed_origins.append(f"{resource_url.scheme}://{resource_url.netloc}")

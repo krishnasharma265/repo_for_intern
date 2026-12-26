@@ -1,6 +1,7 @@
+import { Link } from "react-router";
 import { useCheckout, canReview } from "@/stores/checkout";
 import { useAuth } from "@/stores/auth";
-import { ShoppingBag, RefreshCw } from "lucide-react";
+import { ShoppingBag, RefreshCw, Store, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { blocked, useCart } from "@/stores/cart";
 import { rupees } from "@/components/restaurants/catalogFormat";
@@ -9,9 +10,11 @@ import { CartLine } from "./CartLine";
 export function CartPanel({
   drawer = false,
   browse,
+  close,
 }: {
   drawer?: boolean;
   browse?: () => void;
+  close?: () => void;
 }) {
   const state = useCart();
   const checkout = useCheckout();
@@ -25,9 +28,9 @@ export function CartPanel({
   return (
     <aside
       aria-label="Shopping cart"
-      className="cart-panel bg-surface wrap-anywhere"
+      className="cart-panel bg-surface wrap-anywhere overflow-y-auto"
     >
-      <div className="flex items-center gap-2 px-4 py-2 border-b border-border">
+      <div className="flex items-center gap-2 px-4 py-2 shrink-0 border-b border-border">
         {!drawer && (
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <ShoppingBag size={20} />
@@ -35,33 +38,47 @@ export function CartPanel({
           </h2>
         )}
         {cart && (
-          <span className="text-xs font-semibold bg-orange-100 text-primary-edge rounded-full px-2 py-1">
+          <span className="status-badge tone-active">
             {cart.total_items} {cart.total_items === 1 ? "item" : "items"}
           </span>
         )}
         <button
           className="icon-action ml-auto"
+          aria-busy={loading}
           aria-label="Refresh cart"
           title="Refresh cart"
           disabled={!!pending || loading}
           onClick={() => void refresh()}
         >
-          <RefreshCw size={17} />
+          <RefreshCw aria-hidden className={loading ? "spinner" : undefined} />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 py-3 text-sm">
-        <div role="status" className="text-primary-edge font-medium">
-          {busy && <p className="pb-2">{busy}</p>}
-          {message && <p className="pb-2">{message}</p>}
+      <div className="cart-body flex flex-1 flex-col overflow-auto px-4 py-3 text-sm">
+        <div role="status" className="grid gap-1 empty:hidden mb-2">
+          {busy && (
+            <p
+              className={
+                sync === "error"
+                  ? "feedback tone-error"
+                  : "feedback tone-pending"
+              }
+            >
+              {busy}
+            </p>
+          )}
+          {message && <p className="feedback tone-neutral">{message}</p>}
         </div>
+        {loading && !cart && (
+          <div aria-hidden className="skeleton h-24 shrink-0" />
+        )}
         {sync === "error" && (
-          <button className="food-link" onClick={() => void refresh()}>
+          <button className="outline-action" onClick={() => void refresh()}>
             Retry cart
           </button>
         )}
         {cart &&
           (cart.items.length === 0 ? (
-            <div className="m-auto max-w-56 text-center py-4">
+            <div className="m-auto max-w-56 empty-state py-4">
               <img
                 className="mx-auto mb-4 w-32"
                 src="/bag.svg"
@@ -74,7 +91,10 @@ export function CartPanel({
                 Explore the menu or ask Genie to find a dish.
               </p>
               {browse && (
-                <button className="food-link mx-auto mt-2" onClick={browse}>
+                <button
+                  className="secondary-action mx-auto mt-4"
+                  onClick={browse}
+                >
                   Explore food
                 </button>
               )}
@@ -82,22 +102,32 @@ export function CartPanel({
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">
-                  Restaurant {cart.restaurant_id}
+                <h3 className="flex items-center gap-2 font-semibold text-secondary">
+                  <Store size={16} aria-hidden />
+                  {cart.restaurant_name || "Restaurant unavailable"}
+                  {cart.restaurant_city && " · " + cart.restaurant_city}
                 </h3>
                 <button
-                  className="food-link shrink-0"
+                  className="ghost-action danger shrink-0 text-sm px-1"
                   disabled={!!busy}
                   onClick={() => setConfirm(cart.version)}
                 >
                   Clear cart
                 </button>
               </div>
+              {cart.items.some((item) => item.conflicts?.length) && (
+                <p className="feedback tone-warning">
+                  Review flagged items before checkout.{" "}
+                  <Link className="underline" to="/profile" onClick={close}>
+                    Update profile
+                  </Link>
+                </p>
+              )}
               {confirm === cart.version && (
                 <div
                   role="group"
                   aria-label="Confirm clearing cart"
-                  className="bg-orange-50 rounded-control p-3"
+                  className="bg-primary-soft rounded-control p-3"
                 >
                   <p>Remove all items from your cart?</p>
                   <div className="flex justify-between gap-2">
@@ -105,7 +135,7 @@ export function CartPanel({
                       Keep items
                     </button>
                     <button
-                      className="font-semibold text-red-800"
+                      className="font-semibold text-error"
                       disabled={!!busy}
                       onClick={() => {
                         setConfirm(undefined);
@@ -127,15 +157,15 @@ export function CartPanel({
       </div>
       {unresolved && (
         <button
-          className="primary-action m-4"
+          className="primary-action m-4 shrink-0"
           onClick={() => void checkout.start()}
         >
           Check unresolved order
         </button>
       )}
       {cart && cart.items.length > 0 && (
-        <footer className="border-t border-border px-5 py-4">
-          <div className="flex flex-wrap justify-between gap-2 font-semibold">
+        <footer className="shrink-0 border-t border-border px-4 py-4 bg-background">
+          <div className="flex flex-wrap justify-between gap-2 text-section font-bold tabular-nums">
             <span>Subtotal</span>
             <span>{rupees(cart.subtotal)}</span>
           </div>
@@ -150,11 +180,11 @@ export function CartPanel({
           {!unresolved && (
             <>
               <button
-                className="primary-action mt-3 w-full disabled:opacity-50"
+                className="primary-action mt-3 w-full"
                 disabled={!canReview()}
                 onClick={() => void checkout.start()}
               >
-                Proceed to Checkout
+                Proceed to Checkout <ArrowRight aria-hidden size={18} />
               </button>
               {!session.session?.mcp && <p>Reconnect Genie to continue.</p>}
             </>

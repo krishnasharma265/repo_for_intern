@@ -10,6 +10,9 @@ async function registerAndEdit(page: Page, email: string) {
   await expect(
     page.getByRole("heading", { name: "Create your account" }),
   ).toBeVisible();
+  await expect(
+    page.getByLabel("Password", { exact: true }),
+  ).toHaveAccessibleDescription(/8–128/);
   await page.getByLabel("Name", { exact: true }).fill(user.name);
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -65,8 +68,12 @@ test("@auth desktop preserves a deep link through MCP renewal and requires full 
   await expect(
     page.getByRole("heading", { name: "Reconnect Genie" }),
   ).toBeVisible();
+  const reconnect = page.getByRole("button", { name: "Reconnect Genie" });
+  await expect(reconnect).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 510 });
+  await expect(reconnect).toBeInViewport({ ratio: 1 });
   await page.getByLabel("Password", { exact: true }).fill(randomUUID());
-  await page.getByRole("button", { name: "Reconnect Genie" }).click();
+  await reconnect.click();
   await expect(
     page.getByRole("heading", { name: "Reconnect Genie" }),
   ).toBeHidden();

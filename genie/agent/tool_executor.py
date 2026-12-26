@@ -57,6 +57,42 @@ RESTRICTED_TOOLS = {
 ALLOWED_TOOLS -= RESTRICTED_TOOLS
 
 
+REJECTIONS = {
+    "Unsupported delivery city": "Select a supported delivery city in your profile before ordering.",
+    "Restaurant is outside your delivery city": "Choose a restaurant in your saved city or update your delivery profile.",
+    "Complete your delivery profile first": "Complete your delivery profile before checkout.",
+    "Dish violates recorded diet": "This dish conflicts with your saved diet. Choose a compatible dish.",
+    "Dish contains recorded allergens": "This dish contains a restricted allergen. Choose another dish.",
+    "Dish allergen information is unavailable": "Allergen information is missing. Choose a different dish.",
+    "Cart is empty": "Add items to your cart before checkout.",
+    "Restaurant is currently unavailable": "This restaurant is unavailable. Choose an open restaurant.",
+    "Cart contains items from another restaurant": "Review your existing cart before switching restaurants.",
+    "Maximum quantity is 99": "Choose a quantity of 99 or less.",
+    "Requested resource not found": "That item is unavailable. Check the current menu or cart.",
+    "Invalid resource ID": "Check the item or order identifier.",
+    "Invalid request parameters": "Check the requested item and quantity.",
+    "Invalid filter parameters": "Check the search filters or item details.",
+    "Request conflicts with current cart or order state; refresh and review": "Review your cart and delivery profile.",
+}
+
+
+def failure_reason(result, name):
+    code = result.get("error", {}).get("code")
+    if code in {"TOOL_PERMISSION_DENIED", "INVALID_TOOL_ARGUMENTS"}:
+        return "rejected", "This action is not permitted or its details are invalid."
+    for block in result.get("content", []):
+        text = block.get("text", "").removeprefix(f"Error executing tool {name}: ")
+        if text in REJECTIONS:
+            return "rejected", REJECTIONS[text]
+        if text in {"Authentication required", "Authentication failed", "Commerce authentication failed", "Permission denied"}:
+            return "auth", "Sign in again or check your account permissions."
+        if text in {"Invalid token exchange response", "Invalid Commerce access token", "Too many requests", "Commerce service unavailable", "Unable to obtain Commerce authorization"}:
+            return "transient", "The service is temporarily unavailable. Please try again later."
+    if name in CART_MUTATION_TOOLS:
+        return "uncertain", "I couldn't confirm the cart change."
+    return "transient", "I couldn't retrieve the requested information. Please try again later."
+
+
 async def execute_tool(
     session: ClientSession,
     tool_call,
@@ -74,6 +110,7 @@ async def execute_tool(
     result = {}
 
     success = False
+    dispatched = False
 
     try:
 
@@ -122,6 +159,7 @@ async def execute_tool(
 
         # 5. Execute the MCP tool.
 
+        dispatched = True
         response = await session.call_tool(
             name=tool_name,
             arguments=arguments
@@ -160,7 +198,7 @@ async def execute_tool(
 
         result = {
             "error": {
-                "code": "INVALID_TOOL_ARGUMENTS",
+                "code": "TOOL_EXECUTION_FAILED" if dispatched else "INVALID_TOOL_ARGUMENTS",
                 "message": (
                     "Arguments must match the tool schema"
                 )
@@ -202,5 +240,6 @@ async def execute_tool(
         arguments=arguments,
         result=result,
         success=success,
+        failure=None if success else failure_reason(result, tool_name)[0],
         duration_ms=duration_ms
     )

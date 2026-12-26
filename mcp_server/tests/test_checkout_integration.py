@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -47,7 +47,7 @@ async def serve(app):
 @pytest.mark.asyncio
 async def test_checkout_workflow(monkeypatch):
     from database.database import engine, SessionLocal
-    from models import Restaurant, Dish, OrderConfirmation, ConfirmationStatus
+    from models import Restaurant, Dish, OrderConfirmation, ConfirmationStatus, UserProfile
     from main import app
     from fastapi import FastAPI
     from routes.chat import router
@@ -61,12 +61,12 @@ async def test_checkout_workflow(monkeypatch):
     assert engine.url.query.get("host", "").startswith("/tmp/twiggy-test.")
     rid, did = (uuid4().hex[:9] for _ in range(2))
     async with SessionLocal() as db:
-        db.add(Restaurant(id=rid, name=rid, city="Pune", cuisine="Indian",
+        db.add(Restaurant(id=rid, name=f"Test Kitchen {rid}", city="Pune", cuisine="Indian",
                           description="Test", lat=18, lng=73, rating=4,
                           open_hours="Always", is_open=True, price_band=1))
         await db.flush()
         db.add(Dish(id=did, restaurant_id=rid, name="Test dish", veg_type="veg",
-                    spice_level=1, price=1100, prep_minutes=10, rating=4))
+                    spice_level=1, allergens=["peanut"], price=1100, prep_minutes=10, rating=4))
         await db.commit()
 
     try:
@@ -93,11 +93,54 @@ async def test_checkout_workflow(monkeypatch):
             await request("GET", "/genie/sessions/", user, expected=401)
             session = await request("POST", "/genie/sessions/", bearer, {})
             await request("GET", f"/genie/sessions/{session['id']}/history", other_mcp, expected=404)
-            await request("POST", "/users/me/profile", user,
-                          dict(city="Pune", address="Test", latitude=18, longitude=73), 201)
+            profile_path = "/users/me/profile"
+            location = dict(city="  pUnE ", address="Test", latitude=18, longitude=73)
+            assert "Pune" in await request("GET", "/restaurants/locations/cities", user)
+            for invalid in ({"city": "Ggc"}, {"latitude": 91}, {"longitude": -181},
+                            {"address": " "}, {"latitude": "NaN"}):
+                await request("POST", profile_path, user, location | invalid, 422)
+            profile = await request("POST", profile_path, user, location, 201)
+            assert profile["city"] == "Pune"
+            await request("PATCH", profile_path, user, {"city": "Pune"}, 422)
+
+            async with SessionLocal() as db:
+                legacy = await db.get(UserProfile, UUID(profile["user_id"]))
+                legacy.city = "Ggc"
+                await db.commit()
+            assert (await request("GET", profile_path, user))["delivery_city_supported"] is False
+            await request("POST", "/cart/items", user, {"dish_id": did, "quantity": 1}, 422)
+            assert (await request("GET", "/cart", user))["total_items"] == 0
 
             async with serve(mcp.streamable_http_app()) as server:
                 monkeypatch.setattr(genie, "MCP_SERVER_URL", server + "/mcp")
+                async def repeat_add(**kwargs):
+                    add = SimpleNamespace(name="add_cart_item", arguments=json.dumps({"dish_id": did}))
+                    preview = SimpleNamespace(name="preview_checkout", arguments="{}")
+                    return SimpleNamespace(content=None, tool_calls=[
+                        SimpleNamespace(id=str(i), function=fn) for i, fn in enumerate([add, add, preview])
+                    ])
+
+                monkeypatch.setattr(agent, "generate_streaming_response", repeat_add)
+                legacy_app = FastAPI()
+                legacy_app.include_router(router)
+                async with serve(legacy_app) as base:
+                    response = await client.post(
+                        base + "/chat/stream", json={"session_id": session["id"], "message": "Add dish"},
+                        headers={"Authorization": f"Bearer {bearer}"},
+                    )
+                    response.raise_for_status()
+                    frames = [frame.splitlines() for frame in response.text.strip().split("\n\n")
+                              if frame.startswith("event: ")]
+                    assert sum(name == "event: tool.started" for name, _ in frames) == 1
+                    payloads = {name[7:]: json.loads(data[6:]) for name, data in frames}
+                    assert payloads["cart.updated"]["outcome"] == "rejected"
+                    assert not payloads["tool.completed"]["success"]
+                    assert "supported delivery city" in payloads["response.completed"]["content"]
+                    assert "checkout.prepared" not in payloads
+                    assert payloads["agent.completed"]["failure_kind"] == "rejected"
+                    assert not payloads["agent.completed"]["memory_saved"]
+                assert (await request("GET", "/cart", user))["total_items"] == 0
+                assert (await request("PATCH", profile_path, user, location))["delivery_city_supported"]
                 async with get_mcp_session(bearer) as connection:
                     async def tool(name, **args):
                         result = await connection.call_tool(name=name, arguments=args)
@@ -105,8 +148,22 @@ async def test_checkout_workflow(monkeypatch):
                         return json.loads(result.content[0].text)
 
                     assert (await tool("search_restaurants", query=rid))["restaurants"][0]["id"] == rid
-                    assert (await tool("get_restaurant_menu", restaurant_id=rid))["dishes"][0]["id"] == did
+                    dish = (await tool("get_restaurant_menu", restaurant_id=rid))["dishes"][0]
+                    assert dish["id"] == did
+                    assert dish["restaurant_name"] == f"Test Kitchen {rid}"
+                    assert dish["restaurant_city"] == "Pune"
                     assert (await tool("add_cart_item", dish_id=did))["total_items"] == 1
+                    for change, issue in [({"allergens": ["Peanut"]}, "allergens"),
+                                          ({"allergens": [], "diet": "jain"}, "diet")]:
+                        await request("PATCH", profile_path, user, change)
+                        cart = await tool("get_cart")
+                        assert cart["restaurant_name"] == f"Test Kitchen {rid}"
+                        assert cart["items"][0]["conflicts"] == [issue]
+                        await request("GET", "/cart/checkout", user, expected=409)
+                        await request("PATCH", f"/cart/items/{did}", user, {"quantity": 2}, 409)
+                        denied = await connection.call_tool("add_cart_item", {"dish_id": did})
+                        assert denied.is_error
+                    await request("PATCH", profile_path, user, {"diet": "veg"})
                     assert (await tool("update_cart_item", dish_id=did, quantity=2))["total_items"] == 2
                     assert (await tool("get_cart"))["total_items"] == 2
                     assert (await tool("remove_cart_item", dish_id=did))["total_items"] == 0
@@ -194,7 +251,9 @@ async def test_checkout_workflow(monkeypatch):
             first, replay = await asyncio.gather(*(request("POST", "/orders", user, valid) for _ in range(2)))
             await request("POST", "/orders", user, second, 409)
             assert first == replay and first["eta_minutes"] == 30
-            assert (await request("GET", "/orders", user))["total"] == 1
+            page = await request("GET", "/orders", user)
+            assert page["total"] == 1
+            assert page["orders"][0]["restaurant_name"] == f"Test Kitchen {rid}"
             assert (await request("GET", "/cart", user))["items"] == []
             path = "/orders/" + first["id"]
             assert await request("GET", path, user) == first

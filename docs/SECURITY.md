@@ -1,6 +1,17 @@
 # Security boundaries
 
-Verification included mocked authentication tests and live loopback services with synthetic users and an isolated PostgreSQL database. Production deployment and Groq were outside verification.
+## Phase 8.2 verification and deployment prerequisites
+
+Local dynamic registration, login, consent, S256 authorization, token issuance, fresh-process token lookup, SDK initialization, 21-tool discovery and authenticated `whoami` passed. Invalid redirect, incorrect verifier, reused code and refresh replay were rejected. Rotation produced a new refresh token. Replay invalidated the grant. Explicit revocation prevented further access and refresh. Invalid host and origin returned 421 and 403. Anonymous MCP returned 401.
+
+Regression and live probes covered invalid and expired credentials, audience and scope isolation, unauthorized exchange, separate carts, foreign order rejection, missing, expired and stale approvals, independent high-value consent, duplicate submission and denied autonomous placement. A disconnected MCP endpoint and injected LLM timeout produced agent errors without tool writes or saved success. Stream disconnect cancellation was tested in-process. See [browser recovery results](FRONTEND_INTEGRATION_GAPS.md).
+
+**Deployment gate.** Public resource metadata responded but the configured issuer did not resolve from the test host. Verify DNS, HTTPS certificates, issuer and resource metadata externally before client consent. The current public routes were not redirected to the disposable stack.
+
+- Supply separate private Commerce and OAuth database URLs, JWT signing key, MCP exchange secret, matching internal service keys and Groq credentials through protected server configuration. Keep credentials out of Vite, request logs and URLs. Check dotenv precedence before starting.
+- Start PostgreSQL, apply both migrations, then start Commerce, OAuth, MCP, Genie and the frontend proxy. Verify health and discovery before admitting traffic. Use private reachable origins for internal calls and stable public HTTPS identities for OAuth and MCP.
+- Route both discovery paths and the OAuth endpoints to their respective services. Preserve Authorization, Origin and the trusted public Host. Restrict forwarded headers to the trusted proxy, check the configured one-hop OAuth trust setting and keep internal endpoints private. Maintain MCP host and origin validation.
+- Use same-origin API routes described below. Keep proxy allowlists, disable stream buffering and caching, forward SSE heartbeats promptly and allow idle time beyond the heartbeat interval. Check cancellation and reconnect through the production proxy. No production proxy or native client was tested.
 
 ## Identity and credentials
 

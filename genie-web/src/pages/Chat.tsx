@@ -37,10 +37,11 @@ function PromptCard({
   return (
     <button className="prompt-card" onClick={select}>
       <span className={`prompt-icon ${tint}`}>
-        <Icon size={19} />
+        <Icon aria-hidden size={20} />
       </span>
       <span>{label}</span>
       <ArrowUpRight
+        aria-hidden
         size={16}
         className="ml-auto shrink-0 text-secondary max-sm:hidden"
       />
@@ -105,8 +106,7 @@ export function Chat() {
             <p className="greeting">Hi{firstName ? `, ${firstName}` : ""}!</p>
             <h1>What are you craving today?</h1>
             <p className="intro">
-              I’m Genie, your AI food assistant. Discover restaurants and plan
-              your next order.
+              Tell me a dish, a budget or a craving. I’ll help you pick a meal.
             </p>
             <div
               className="prompts"

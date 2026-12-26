@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from sqlalchemy import select, func
+from sqlalchemy.orm import contains_eager, joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.restaurant import Restaurant
@@ -32,7 +33,7 @@ async def search_dishes(
 
         conditions.append(
             func.lower(Restaurant.city)
-            == filters.city.lower()
+            == filters.city.strip().lower()
         )
 
     if filters.cuisine:
@@ -116,7 +117,7 @@ async def search_dishes(
     total = await db.scalar(count_query)
 
     query = (
-        select(Dish)
+        select(Dish).options(contains_eager(Dish.restaurant))
         .join(
             Restaurant,
             Dish.restaurant_id == Restaurant.id
@@ -158,7 +159,7 @@ async def get_dish(
     db: AsyncSession
 ):
 
-    dish = await db.get(Dish, dish_id)
+    dish = await db.get(Dish, dish_id, options=[joinedload(Dish.restaurant)])
 
     if dish is None:
 

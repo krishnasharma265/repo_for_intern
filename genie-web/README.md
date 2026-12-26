@@ -2,6 +2,16 @@
 
 Phase 6.3 adds registration, dual-token sign-in, protected routes, local logout and delivery profile management. The login page renders offline. Authentication requires Commerce and its PostgreSQL schema, including conversation tables. Phase 6.4 adds the authenticated workspace. Phase 6.5 enables live streaming in the current conversation. Phase 6.6 adds conversation history, continuation, rename and deletion.
 
+## Phase 6.12.5 verification
+
+**UI refinement complete. Frontend READY WITH LIMITATIONS.** TypeScript, ESLint, formatting, whitespace and production build checks passed. Vitest passed 201 tests. Chromium passed all 47 existing cases and one extra short-height layout case with mocked services and isolated proxy fixtures. Temporary copies retained the assertions and limited screenshot writes to five files in `artifacts/phase-6.12.5/`.
+
+The responsive checks covered 1440×900, 768×1024, 390×844, 320×568 and 1280×568. Selected checks exercised keyboard focus, dialog dismissal and focus return, accessible names, validation, shared control contrast, reduced motion, touch targets and independent checkout approvals. Physical devices, screen readers, other browser engines and live integrations remain unverified.
+
+Vite emitted JS 501.29 kB (156.25 gzip), CSS 47.14 kB (10.40 gzip) and HTML 0.66 kB (0.38 gzip). The single JS chunk includes React DOM, React Router and the React Markdown parsing and rendering stack. At 1.29 kB above the 500 kB warning threshold, no loading changes were justified.
+
+**Deployment remains blocked** by the [historical Alembic conflict](../docs/FRONTEND_INTEGRATION_GAPS.md). Two revisions drop `ck_dish_spice_level` during a clean upgrade.
+
 ## Local development
 
 Use Node.js 22.13+ on the Node 22 line and npm 10+ (verified environment 22.23.2 and 10.9.8). Run from the repository root.
@@ -140,3 +150,13 @@ See the [integration details](../docs/frontend/INTEGRATION.md#phase-610-checkout
 Open Orders to browse your newest orders in groups of 20. Track Order opens a receipt with delivery details and a simulator timeline. View Orders also works from an uncertain checkout. Check order status in checkout verifies the original confirmation while that session remains available. An empty page cannot rule out a purchase.
 
 Active details refresh every five seconds after a successful read while visible. Delivery and cancellation end polling. The estimate comes from Commerce and stays fixed. Cancellation and live courier location are unavailable. See [order integration](../docs/frontend/INTEGRATION.md#orders) and [browser checks](../docs/frontend/TESTING.md#phase-611-verification).
+
+## Phase 6.12.2 · Global design system
+
+Use [tokens.css](src/styles/tokens.css) with the existing Tailwind build. See [the implemented palette, typography and component guide](../docs/frontend/refinement/DESIGN_SYSTEM.md) before adding feature styles. Keep layout rules in the feature stylesheets and use shared classes on native elements. Orange actions use dark labels. Keep visible field labels, focus rings and explicit disabled and pending states. Use text with status colors. Keep the current SVGs, Inter/system font stack and Lucide icons local.
+
+Run `npm run test:e2e -- --grep @foundation` for the shared controls, contrast, keyboard, reduced motion and forced-color smoke checks. The full suite also covers native drawers, streamed responses, checkout and account changes. For isolated fixture runs set both `COMMERCE_PROXY_TARGET` and `GENIE_PROXY_TARGET` to an unused HTTP loopback origin. The proxy integration test provisions its own temporary upstreams.
+
+The ignored visual evidence in `artifacts/phase-6.12.2/after/` contains 12 viewport PNGs per size at 1440×900, 1280×720, 1024×768, 768×1024, 390×844, 320×568, 1280×568 and 390×510. The capture pass used temporary copies of the existing Playwright fixtures. Normal test runs do not regenerate this matrix. Compare against `artifacts/phase-6.12.1/before/` using the same state, scroll position and viewport when available. The review filenames use `checkout-review` across sizes. The profile filenames use `auth-profile`.
+
+Phase 6.12.3 Authentication and Reauthentication Refinement is pending approval. Remaining layout and device checks are listed in the [handoff](../docs/frontend/refinement/IMPLEMENTATION_PLAN.md#foundation-handoff).

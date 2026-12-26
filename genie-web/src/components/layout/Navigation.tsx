@@ -24,7 +24,7 @@ export function Navigation({
         end
         title="New chat"
         aria-label="New chat"
-        className="primary-action"
+        className="secondary-action new-chat"
         onClick={() => {
           useChat.getState().newChat();
           onNavigate?.();

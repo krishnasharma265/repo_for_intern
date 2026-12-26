@@ -27,7 +27,140 @@ type Phase =
   | "failed"
   | "unknown"
   | "checking";
+type Remedy = "profile" | "cart" | "browse" | "signin";
+const validation = new Map<string, [string, Remedy?]>([
+  [
+    "Complete your delivery profile first",
+    ["Complete your delivery profile before checkout.", "profile"],
+  ],
+  [
+    "Delivery profile is missing",
+    ["Complete your delivery profile before checkout.", "profile"],
+  ],
+  [
+    "Unsupported delivery city",
+    ["Select a supported delivery city.", "profile"],
+  ],
+  [
+    "Restaurant is outside your delivery city",
+    ["This restaurant does not serve your selected delivery city.", "profile"],
+  ],
+  [
+    "Dish violates recorded diet",
+    [
+      "An item conflicts with your dietary preference. Remove it or review your profile.",
+      "profile",
+    ],
+  ],
+  [
+    "Dish contains recorded allergens",
+    [
+      "An item contains a restricted allergen. Remove it before checkout.",
+      "cart",
+    ],
+  ],
+  [
+    "Dish allergen information is unavailable",
+    [
+      "Allergen information is unavailable. Remove the affected item before checkout.",
+      "cart",
+    ],
+  ],
+  [
+    "Explicit user confirmation is required",
+    ["Review and approve the order before placing it."],
+  ],
+  [
+    "Approved amount does not match order total",
+    ["The approved amount differs from the total. Review checkout again."],
+  ],
+  ["Order amount is not authorized", ["Review and approve the current total."]],
+  [
+    "Additional confirmation required for high-value order",
+    ["This total requires a second approval. Review checkout again."],
+  ],
+  [
+    "Additional confirmation is required",
+    ["This total requires a second approval. Review checkout again."],
+  ],
+  ["Confirmation not found", ["Approval not found. Review checkout again."]],
+  [
+    "Confirmation is no longer valid",
+    ["Approval is no longer valid. Review checkout again."],
+  ],
+  [
+    "Confirmation belongs to another cart",
+    ["Approval does not match this cart. Review checkout again."],
+  ],
+  ["Cart is empty", ["Add items before checking out.", "browse"]],
+  [
+    "Restaurant is currently unavailable",
+    ["Review unavailable items in your cart.", "cart"],
+  ],
+  ["Dish not found", ["Review unavailable items in your cart.", "cart"]],
+  [
+    "Cart has changed. Review checkout again",
+    ["Your cart has changed. Review the updated checkout."],
+  ],
+  [
+    "Cart has changed since confirmation",
+    ["Your cart has changed. Review the updated checkout."],
+  ],
+  [
+    "Checkout details have changed",
+    ["Checkout details changed. Review and approve again."],
+  ],
+  [
+    "Order details have changed",
+    ["Order details changed. Review and approve again."],
+  ],
+  [
+    "Confirmation has expired",
+    ["Confirmation expired. Refresh checkout to approve again."],
+  ],
+]);
+export function checkoutFailure(cause: unknown) {
+  if (cause instanceof ApiError) {
+    if (cause.kind === "cancelled" && cause.detail === "timeout")
+      return {
+        error:
+          "Checkout timed out. Refresh checkout to review the current cart.",
+      };
+    if (cause.kind === "invalid-response")
+      return {
+        error:
+          "The checkout response could not be verified. Refresh checkout before approving.",
+      };
+    if (cause.status === 403)
+      return { error: "Your session does not have permission to check out." };
+    if (cause.status === 429)
+      return { error: "Too many requests. Wait before refreshing checkout." };
+    if (cause.status && cause.status >= 500)
+      return {
+        error:
+          "The checkout service could not complete the request. Try again later.",
+      };
+    if (cause.kind === "network")
+      return { error: "Unable to connect. Please try again." };
+    if (cause.status === 401)
+      return { error: "Sign in again to continue.", remedy: "signin" as const };
+    const d = cause.detail;
+    const reason = d && typeof d === "object" && "message" in d ? d.message : d;
+    if (
+      typeof reason === "string" &&
+      [400, 404, 409, 422].includes(cause.status ?? 0)
+    ) {
+      const known = validation.get(reason);
+      if (known) return { error: known[0], remedy: known[1] };
+    }
+  }
+  return {
+    error:
+      "Checkout unavailable. Check the cart and delivery profile before trying again.",
+  };
+}
 type State = {
+  remedy?: Remedy;
   phase: Phase;
   open: boolean;
   preview?: Preview;
@@ -56,6 +189,7 @@ const initial: State = {
   preview: undefined,
   order: undefined,
   error: undefined,
+  remedy: undefined,
   missing: false,
   consent: false,
   extra: false,
@@ -70,6 +204,7 @@ export function canReview() {
   return (
     !!cart.cart?.items.length &&
     !blocked(cart) &&
+    auth.profile?.delivery_city_supported !== false &&
     !!auth.session?.mcp &&
     !["saving", "loading"].includes(auth.profileState)
   );
@@ -244,9 +379,7 @@ export const useCheckout = create<State & Actions>((set, get) => {
         set({
           phase: "failed",
           missing,
-          error: missing
-            ? "Add a delivery address and city to your profile before checkout."
-            : "Checkout unavailable. Check the cart and delivery profile before trying again.",
+          ...checkoutFailure(error),
         });
         if (!missing) void useCart.getState().refresh();
       }
@@ -338,9 +471,7 @@ export const useCheckout = create<State & Actions>((set, get) => {
             : status === 409
               ? "invalidated"
               : "failed",
-          error: expired
-            ? "Confirmation expired. Refresh checkout to approve again."
-            : "Couldn’t complete checkout. Refresh and review the current details.",
+          ...checkoutFailure(error),
         });
         void useCart.getState().refresh();
       }

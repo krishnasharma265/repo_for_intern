@@ -19,6 +19,7 @@ from models.cart import CartItem
 from models.user import User, UserProfile
 
 from models.dish import Dish
+from models.restaurant import Restaurant
 
 
 from models.enums import (
@@ -313,7 +314,12 @@ async def get_orders(
     )
 
     query = (
-        select(Order)
+        select(
+            Order.id, Order.restaurant_id, Order.status,
+            Order.total_amount, Order.created_at,
+            Restaurant.name.label("restaurant_name"),
+        )
+        .outerjoin(Restaurant, Restaurant.id == Order.restaurant_id)
         .where(*conditions)
         .order_by(
             Order.created_at.desc(),
@@ -325,7 +331,7 @@ async def get_orders(
 
     result = await db.execute(query)
 
-    orders = result.scalars().all()
+    orders = result.mappings().all()
 
     return {
         "total": total,

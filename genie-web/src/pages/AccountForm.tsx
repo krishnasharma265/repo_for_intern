@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  LoaderCircle,
   LockKeyhole,
   Mail,
   UserRound,
@@ -72,12 +73,17 @@ export function AccountForm({
       : "Sign in";
   return (
     <section
-      className={renew ? "renew-panel" : "account-card"}
+      className={renew ? "renew-panel" : "account-card auth-card"}
       aria-labelledby="account-heading"
     >
       <div className="text-center">
-        <img src="/genie.svg" className="mx-auto mb-3 w-28" alt="Genie" />
-        <h1 id="account-heading" className="text-3xl font-bold tracking-tight">
+        {!renew && (
+          <img src="/genie.svg" className="mx-auto mb-2 w-24" alt="Genie" />
+        )}
+        <h1
+          id="account-heading"
+          className="text-display font-bold tracking-heading"
+        >
           {renew
             ? "Reconnect Genie"
             : signup
@@ -86,7 +92,7 @@ export function AccountForm({
         </h1>
         <p className="mt-2 text-sm text-secondary">
           {renew
-            ? "Your Genie session expired. Your Twiggy account is still signed in."
+            ? "Your Twiggy account is still signed in. Enter your password to resume chat."
             : signup
               ? "Join Twiggy to start ordering with Genie."
               : "Sign in to Twiggy to continue with Genie."}
@@ -96,13 +102,13 @@ export function AccountForm({
         noValidate
         onSubmit={submit}
         aria-busy={busy}
-        className="mt-6 grid grid-cols-1 gap-4"
+        className="auth-fields"
         onInput={() => {
           if (error) clearError();
         }}
       >
         {registered && !error && (
-          <p role="status" className="text-sm text-green-800">
+          <p role="status" className="text-sm text-success">
             Account created. Sign in to continue.
           </p>
         )}
@@ -160,12 +166,18 @@ export function AccountForm({
               name="password"
               id="password"
               type={visible ? "text" : "password"}
-              placeholder={signup ? "8–128 characters" : "Enter your password"}
+              placeholder={signup ? "Create password" : "Password"}
               required
               readOnly={busy}
               autoComplete={signup ? "new-password" : "current-password"}
               aria-invalid={!!invalid.password}
-              aria-describedby={invalid.password ? "password-error" : undefined}
+              aria-describedby={
+                invalid.password
+                  ? "password-error"
+                  : signup
+                    ? "password-help"
+                    : undefined
+              }
             />
             <button
               type="button"
@@ -176,6 +188,11 @@ export function AccountForm({
               {visible ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
           </div>
+          {signup && !invalid.password && (
+            <p id="password-help" className="field-help mt-1">
+              Use 8–128 characters. Try a few unrelated words.
+            </p>
+          )}
           {invalid.password && (
             <p id="password-error" className="field-error">
               {invalid.password}
@@ -183,15 +200,17 @@ export function AccountForm({
           )}
         </div>
         {error && (
-          <p role="alert" className="text-sm text-error">
+          <p role="alert" className="feedback tone-error">
             {error.message}
           </p>
         )}
         <button
           type="submit"
+          aria-busy={busy}
           disabled={busy}
           className="primary-action mt-1 min-h-12"
         >
+          {busy && <LoaderCircle aria-hidden className="spinner" />}
           {busy ? "Please wait…" : action}
           {!busy && <ArrowRight size={18} aria-hidden />}
         </button>
@@ -200,7 +219,7 @@ export function AccountForm({
         <p className="mt-5 text-center text-sm text-secondary">
           {signup ? "Already have an account?" : "New to Twiggy?"}{" "}
           <Link
-            className="font-semibold text-primary-edge hover:underline"
+            className="font-semibold text-primary-edge underline underline-offset-2"
             to={signup ? "/login" : "/signup"}
             state={{ from }}
             onClick={clearError}

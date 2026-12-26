@@ -62,6 +62,17 @@ async def commerce_request(
 
     except CommerceAPIError as e:
 
+        # Only forward known, customer-safe validation details.
+        detail = e.detail.get("message") if isinstance(e.detail, dict) else e.detail
+        if e.status_code in (409, 422) and isinstance(detail, str) and detail in {
+            "Unsupported delivery city", "Restaurant is outside your delivery city",
+            "Complete your delivery profile first", "Dish violates recorded diet",
+            "Dish contains recorded allergens", "Dish allergen information is unavailable",
+            "Cart is empty", "Restaurant is currently unavailable",
+            "Cart contains items from another restaurant", "Maximum quantity is 99",
+        }:
+            raise ToolError(detail) from e
+
         messages = {
             400: "Invalid request parameters",
             401: "Commerce authentication failed",

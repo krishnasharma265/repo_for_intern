@@ -36,8 +36,8 @@ export function Drawer({ title, side, onDismiss, children }: Props) {
       }}
     >
       <div className="flex h-full flex-col">
-        <div className="flex min-h-16 items-center justify-between border-b border-border px-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
+        <div className="flex min-h-16 items-center justify-between border-b border-border bg-background px-4">
+          <h2 className="text-section font-bold tracking-heading">{title}</h2>
           <button
             className="icon-action"
             aria-label={`Close ${title.toLowerCase()}`}

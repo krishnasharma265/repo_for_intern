@@ -11,18 +11,18 @@ import { presentation } from "@/config/toolLabels";
 import type { Executions, ToolExecution, ToolStatus } from "@/stores/tools";
 
 const states = {
-  running: { icon: LoaderCircle, label: "Running", color: "text-orange-800" },
-  success: { icon: CircleCheck, label: "Completed", color: "text-green-800" },
-  failed: { icon: CircleAlert, label: "Failed", color: "text-red-800" },
+  running: { icon: LoaderCircle, label: "Running", color: "tone-pending" },
+  success: { icon: CircleCheck, label: "Completed", color: "tone-success" },
+  failed: { icon: CircleAlert, label: "Failed", color: "tone-error" },
   interrupted: {
     icon: PauseCircle,
     label: "Interrupted",
-    color: "text-secondary",
+    color: "tone-neutral",
   },
   unknown: {
     icon: TriangleAlert,
     label: "Outcome unknown",
-    color: "text-amber-900",
+    color: "tone-warning",
   },
 } satisfies Record<ToolStatus, unknown>;
 
@@ -60,8 +60,8 @@ function ToolExecutionCard({
   return (
     <li>
       <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 hover:bg-orange-50 focus-visible:outline-offset-[-3px]">
-          <Icon size={17} className="shrink-0 text-orange-800" aria-hidden />
+        <summary className="tool-summary cursor-pointer list-none rounded-control hover:bg-primary-soft focus-visible:outline-offset-[-3px]">
+          <Icon size={16} className="shrink-0 text-primary-edge" aria-hidden />
           <span className="min-w-0 flex-1 font-medium">
             <span className="sr-only">Step {index + 1}. </span>
             {tool.status === "running" ? running : label}
@@ -74,27 +74,23 @@ function ToolExecutionCard({
               </span>
             )}
           </span>
-          <span
-            className={`flex max-w-[45%] items-center gap-1 text-xs font-medium ${color}`}
-          >
+          <span className={`status-badge ${color}`}>
             <Status
               aria-hidden
-              size={15}
+              size={16}
               className={
-                tool.status === "running"
-                  ? "shrink-0 motion-safe:animate-spin"
-                  : "shrink-0"
+                tool.status === "running" ? "shrink-0 spinner" : "shrink-0"
               }
             />
             {status}
           </span>
           <ChevronDown
-            size={15}
+            size={16}
             className="shrink-0 text-secondary group-open:rotate-180"
             aria-hidden
           />
         </summary>
-        <p className="px-3 pb-3 text-sm text-secondary">
+        <p className="px-3 pb-3 text-sm text-secondary sm:pl-9">
           {details(tool)}
           {tool.durationMs !== undefined && (
             <span className="ml-2 inline-block text-xs tabular-nums">
@@ -125,7 +121,7 @@ export const ToolActivity = memo(function ToolActivity({
       aria-label="Genie activity"
       aria-live="polite"
       aria-relevant="additions text"
-      className="my-3 divide-y divide-border rounded-xl border border-border bg-white text-sm"
+      className="tool-activity my-2 divide-y divide-border rounded-control border border-border bg-surface text-sm"
     >
       {Array.from(tools, ([id, tool], index) => (
         <ToolExecutionCard

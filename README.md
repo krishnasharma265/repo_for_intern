@@ -31,14 +31,27 @@ Configure a private root `.env` before importing applications. The root example 
 - Compose uses `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and optional `POSTGRES_PORT` (default 5435 on loopback). Set `DATABASE_URL` to a matching `postgresql+asyncpg` URL.
 - Commerce and MCP need matching `JWT_SECRET_KEY` and `MCP_SERVICE_SECRET`. Use distinct secrets for those purposes. Specify `JWT_ALGORITHM` (Commerce defaults to HS256) and align issuer and audiences.
 - Set `COMMERCE_API_URL` to `http://127.0.0.1:8000` and `MCP_SERVER_URL` to `http://127.0.0.1:8001/mcp` for local development. Genie requires `GROQ_API_KEY`. Check `LLM_MODEL` against the provider account.
-- Compose starts only PostgreSQL 17 Alpine with a persistent volume. Start Postgres and wait for health. The upgrade command below assumes a development database already at a74e04e68840. **Fresh installs encounter a historical double constraint drop.** Follow [the tested bootstrap notes](PROGRESS.md) first. Optionally load the sample catalog into a disposable development database. The seed script writes catalog records.
+### Database initialization
+
+Use a fresh target with no existing Compose volume or service sharing its name. Compose starts PostgreSQL 17 Alpine with persistent storage. Check the target before running migrations. Commerce loads the root `.env` with override enabled, so a shell export alone may not redirect it. Set all required backend settings, including the OAuth URLs.
+
+Configure `oauth_server/.env` separately. Use the same database with a `postgresql://` URL for Node and `postgresql+asyncpg://` for Commerce. Configure `OAUTH_ISSUER`, `MCP_RESOURCE_URL`, `COMMERCE_API_URL` and the 64-hex-character `INTERNAL_SERVICE_KEY`. Clear conflicting shell overrides first. With Python and OAuth dependencies installed, run from the repository root.
 
 ```sh
-docker compose up -d postgres
-docker compose ps
-(cd backend && alembic upgrade head)
+docker compose up -d --wait postgres
+(cd backend && alembic upgrade head && alembic current && alembic heads)
+(cd oauth_server && npm run migrate)
+```
+
+Commerce current and its only head should both be `f37c9927a481`. OAuth tracks SQL files independently in `oauth.schema_migrations`. Repeating the command skips applied files.
+
+Optionally load the sample catalog on a disposable database. The seeder upserts by ID and can overwrite matching records. An empty catalog receives 120 restaurants and 3,000 dishes.
+
+```sh
 (cd backend && python -m scripts.seed_database)
 ```
+
+**Existing databases.** Check `alembic current` and back up before upgrading. Revision `87bc6c7d3e41` already drops `ck_dish_spice_level`. The later `d8838e4353e1` now drops it only if present. Its downgrade leaves the parent without that check. Revision IDs are unchanged. Retry a rolled-back upgrade with the corrected code. Databases already past that revision skip it. No manual constraint recreation or stamping is needed. Downgrading past `87bc6c7d3e41` restores the old 1–5 rule and can fail with zero-spice rows.
 
 Run each process from the root in a separate activated terminal. The Commerce lifespan advances existing orders automatically, so use a development database.
 

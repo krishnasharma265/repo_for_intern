@@ -98,6 +98,8 @@ class UserProfileUpdate(BaseModel):
 
 class UserProfileResponse(BaseModel):
 
+    delivery_city_supported: bool = True
+
     user_id: UUID
 
     diet: UserDiet

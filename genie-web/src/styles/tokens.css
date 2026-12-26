@@ -1,33 +1,84 @@
 @import "tailwindcss";
 
-@theme {
+@theme static {
   --color-primary: #f97316;
   --color-primary-hover: #ea580c;
+  --color-primary-soft: #fff7ed;
+  --color-primary-tint: #ffedd5;
+  --color-primary-edge: #9a3412;
   --color-background: #fafaf9;
   --color-surface: #ffffff;
+  --color-subtle: #f4f4f5;
   --color-ink: #18181b;
-  --color-secondary: #71717a;
+  --color-secondary: #52525b;
+  --color-muted: #71717a;
   --color-border: #e4e4e7;
-  --color-success: #16a34a;
-  --color-error: #dc2626;
+  --color-control-edge: var(--color-muted);
   --color-focus: #1d4ed8;
-  --color-primary-edge: #9a3412;
+  --color-disabled: var(--color-secondary);
+  --color-disabled-fill: var(--color-subtle);
+  --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-error: #b91c1c;
+  --color-error-hover: #991b1b;
+  --color-error-soft: #fef2f2;
+  --color-info: #2563eb;
+  --color-info-soft: #eff6ff;
+  --color-progress: #3730a3;
+  --color-progress-soft: #eef2ff;
+  --color-scrim: rgb(24 24 27 / 42%);
+
   --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --text-display: clamp(1.625rem, 2.5vw, 2rem);
+  --text-display--line-height: 1.25;
+  --text-page: 1.5rem;
+  --text-page--line-height: 2rem;
+  --text-section: 1.125rem;
+  --text-section--line-height: 1.625rem;
+  --text-compact: 0.8125rem;
+  --text-button: 0.9375rem;
+  --text-button--line-height: 1.25rem;
+  --tracking-heading: -0.025em;
   --spacing: 0.25rem;
+  --spacing-target: 2.75rem;
+  --spacing-icon-sm: 1rem;
+  --spacing-icon: 1.25rem;
+  --spacing-icon-empty: 2.5rem;
+  --radius-small: 0.5rem;
+  --radius-input: 0.625rem;
   --radius-control: 0.75rem;
   --radius-card: 1rem;
+  --radius-dialog: 1.25rem;
+  --shadow-panel: 0 6px 24px rgb(24 24 27 / 7%);
+  --ease-feedback: ease-out;
+}
+
+:root {
+  --card-inset: --spacing(4);
+  --section-gap: --spacing(6);
+  --dialog-inline: --spacing(6);
+  --dialog-block: --spacing(4);
+  --motion-fast: 120ms;
+  --motion-standard: 160ms;
+  --motion-panel: 200ms;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --dialog-inline: --spacing(4);
+    --dialog-block: --spacing(3);
+  }
 }
 
 @layer base {
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-  }
   body {
     @apply bg-background text-ink font-sans text-base antialiased;
   }
-  :focus-visible {
+  :focus-visible,
+  .field:focus-within,
+  .composer-field:focus-within {
     outline: 3px solid var(--color-focus);
     outline-offset: 3px;
     box-shadow: 0 0 0 3px var(--color-surface);
@@ -35,18 +86,274 @@
   button,
   input:not([type="checkbox"], [type="radio"]),
   select {
-    min-height: 44px;
+    min-height: var(--spacing-target);
   }
   button:enabled {
     cursor: pointer;
   }
-  button:disabled {
+  :disabled {
     cursor: not-allowed;
   }
+  label {
+    @apply block text-sm font-medium;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    @apply size-icon shrink-0 accent-primary-edge;
+  }
+  dialog {
+    @apply bg-surface text-ink;
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: var(--color-scrim);
+  }
+  .lucide {
+    stroke-width: 2;
+    flex-shrink: 0;
+  }
 }
+
 @layer components {
-  .primary-action {
-    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-control font-semibold text-ink border border-primary-edge bg-primary hover:bg-primary-hover;
+  .primary-action,
+  .secondary-action,
+  .outline-action,
+  .ghost-action,
+  .destructive-action,
+  .icon-action,
+  .send {
+    @apply inline-flex min-h-target items-center justify-center gap-2 rounded-control text-button font-semibold;
+    transition:
+      background-color var(--motion-fast) var(--ease-feedback),
+      border-color var(--motion-fast) var(--ease-feedback);
+  }
+  .primary-action,
+  .secondary-action,
+  .outline-action,
+  .ghost-action,
+  .destructive-action {
+    @apply px-4 py-2;
+  }
+  .primary-action,
+  .send {
+    @apply border border-primary-edge bg-primary text-ink;
+  }
+  .primary-action:not(:disabled):hover,
+  .send:enabled:hover {
+    background: var(--color-primary-hover);
+  }
+  .secondary-action {
+    @apply bg-primary-soft text-primary-edge;
+  }
+  .outline-action {
+    @apply border border-control-edge bg-surface text-primary-edge;
+  }
+  .ghost-action,
+  .icon-action {
+    @apply text-secondary;
+  }
+  .ghost-action.danger:enabled {
+    color: var(--color-error);
+  }
+  .icon-action,
+  .send {
+    @apply min-w-target;
+  }
+  .icon-action svg,
+  .send svg,
+  .nav-link svg {
+    @apply size-icon;
+  }
+  .action-compact {
+    @apply min-h-9 px-3 text-sm;
+  }
+  .destructive-action {
+    @apply bg-error text-surface;
+  }
+  .destructive-action:enabled:hover {
+    background: var(--color-error-hover);
+  }
+  :is(.secondary-action, .outline-action, .ghost-action, .icon-action):not(
+      :disabled
+    ):hover {
+    background: var(--color-primary-tint);
+  }
+  :is(
+      .primary-action,
+      .secondary-action,
+      .outline-action,
+      .ghost-action,
+      .icon-action,
+      .destructive-action,
+      .send
+    ):not(:disabled):active {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+  :is(
+    .primary-action,
+    .secondary-action,
+    .outline-action,
+    .ghost-action,
+    .destructive-action,
+    .send,
+    .icon-action
+  ):disabled,
+  :is(
+    .control,
+    .profile-form input,
+    .profile-form select,
+    .profile-form textarea,
+    .food-filters input,
+    .food-filters select
+  ):disabled,
+  .field:has(input:disabled) {
+    @apply bg-disabled-fill text-disabled border-control-edge;
+    opacity: 1;
+    transition: none;
+  }
+  button[aria-busy="true"]:disabled {
+    cursor: progress;
+  }
+
+  .field,
+  .control,
+  .profile-form :is(select, input, textarea),
+  .food-filters :is(input:not([type="checkbox"], [type="radio"]), select) {
+    @apply mt-1.5 block w-full min-w-0 rounded-input border border-control-edge bg-surface px-3 text-base font-normal text-ink;
+  }
+  .field {
+    @apply flex items-center gap-2 pr-1;
+  }
+  .field > svg {
+    @apply size-icon shrink-0 text-secondary;
+  }
+  .field input {
+    @apply min-w-0 flex-1 py-2.5;
+  }
+  .field input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .field:has([aria-invalid="true"]),
+  .control[aria-invalid="true"] {
+    @apply border-error;
+  }
+  :disabled::placeholder {
+    color: var(--color-disabled);
+  }
+  .field-error {
+    @apply mt-1.5 text-sm text-error;
+  }
+  .field-help {
+    @apply text-sm text-secondary;
+  }
+  .profile-form,
+  .profile-form fieldset {
+    @apply grid grid-cols-1 min-w-0 gap-4;
+  }
+  .profile-form legend {
+    @apply pt-6 pb-3 text-section font-semibold;
+  }
+  .profile-form textarea,
+  textarea.control {
+    @apply py-2;
+  }
+
+  .surface-card,
+  .food-card,
+  .order-box,
+  .prompt-card,
+  .account-card,
+  .renew-panel {
+    @apply min-w-0 rounded-card border border-border bg-surface;
+    padding: var(--card-inset);
+  }
+  .account-card,
+  .renew-panel {
+    @apply w-full p-6 shadow-panel sm:p-9;
+    max-width: 27.5rem;
+  }
+  .prompt-card,
+  .interactive-card {
+    transition: border-color var(--motion-standard) var(--ease-feedback);
+  }
+  .prompt-card:hover,
+  .interactive-card:hover {
+    border-color: var(--color-primary-edge);
+  }
+  .highlight-panel {
+    @apply rounded-card bg-primary-soft p-4;
+  }
+  .empty-state {
+    @apply text-center;
+  }
+  .status-badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold;
+  }
+  .feedback {
+    @apply rounded-control p-3 text-sm font-medium;
+  }
+  .tone-success {
+    @apply bg-success-soft text-success;
+  }
+  .tone-warning {
+    @apply bg-warning-soft text-warning;
+  }
+  .tone-error {
+    @apply bg-error-soft text-error;
+  }
+  .tone-info {
+    @apply bg-info-soft text-info;
+  }
+  .tone-progress {
+    @apply bg-progress-soft text-progress;
+  }
+  .tone-neutral {
+    @apply bg-subtle text-secondary;
+  }
+  .tone-active {
+    @apply bg-primary-soft text-primary-edge;
+  }
+  .tone-pending {
+    @apply bg-primary-tint text-primary-edge;
+  }
+  .skeleton {
+    @apply rounded-small bg-subtle;
+  }
+  .loading-inline {
+    @apply inline-flex items-center gap-2 text-sm text-secondary;
+  }
+  .spinner {
+    @apply size-icon-sm motion-safe:animate-spin;
+  }
+  .dialog-panel {
+    @apply overflow-auto rounded-dialog shadow-panel;
+    padding: var(--dialog-block) var(--dialog-inline);
+  }
+}
+@media (pointer: coarse) {
+  .action-compact {
+    min-height: var(--spacing-target);
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible,
+  .field:focus-within,
+  .composer-field:focus-within {
+    outline-color: Highlight;
+  }
+  button,
+  .primary-action,
+  .status-badge {
+    border: 1px solid ButtonText;
+  }
+  button:disabled {
+    color: GrayText;
+    border-color: GrayText;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -57,58 +364,5 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-}
-
-@layer components {
-  .account-card,
-  .renew-panel {
-    @apply w-full rounded-card border border-border bg-surface p-6 sm:p-9;
-    box-shadow:
-      0 12px 42px rgb(24 24 27 / 5%),
-      0 2px 6px rgb(24 24 27 / 3%);
-  }
-  .account-card,
-  .renew-panel {
-    max-width: 27.5rem;
-  }
-  label {
-    @apply block text-sm font-medium;
-  }
-  .field,
-  .profile-form :is(select, input, textarea) {
-    @apply mt-1.5 flex w-full min-w-0 items-center rounded-control border border-secondary bg-surface px-3 text-base font-normal;
-  }
-  .field {
-    @apply gap-2 pr-1;
-  }
-  .field > svg {
-    @apply size-[18px] shrink-0 text-secondary;
-  }
-  .field input {
-    @apply min-w-0 flex-1 py-2.5;
-  }
-  .field:focus-within {
-    @apply outline-2 outline-offset-2 outline-focus;
-  }
-  .field input:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-  .field:has([aria-invalid="true"]) {
-    @apply border-error;
-  }
-  .field-error {
-    @apply mt-1.5 text-sm text-error;
-  }
-  .profile-form,
-  .profile-form fieldset {
-    @apply grid grid-cols-1 min-w-0 gap-4;
-  }
-  .profile-form legend {
-    @apply pt-6 pb-3 text-lg font-semibold;
-  }
-  .profile-form textarea {
-    @apply py-2;
   }
 }

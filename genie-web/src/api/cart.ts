@@ -44,6 +44,12 @@ export function mutationError(error: unknown): CartError {
             message: "This restaurant is outside your delivery city.",
             uncertain: false,
           };
+        case "Dish violates recorded diet":
+          return {
+            message:
+              "This dish conflicts with your saved diet. Choose another dish or check your profile.",
+            uncertain: false,
+          };
         case "Dish contains recorded allergens":
           return {
             message: "This dish conflicts with your recorded allergens.",

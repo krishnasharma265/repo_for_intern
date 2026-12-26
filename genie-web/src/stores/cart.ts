@@ -232,6 +232,11 @@ export const useCart = create<State & Actions>((set, get) => {
             outstanding = false;
             if (!get().cart) invalidate();
           }
+          if (d.refresh_required && d.rejected) {
+            // A rejected request cannot have committed. Keep the last snapshot.
+            void refresh();
+            return;
+          }
           if (!d.refresh_required) {
             try {
               if (accept(parseCart(d.cart), "event")) return;

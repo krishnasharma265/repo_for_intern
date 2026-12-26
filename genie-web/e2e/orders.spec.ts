@@ -137,6 +137,8 @@ for (const width of [1440, 900, 390, 320]) {
     await btn("Proceed to Checkout").click();
     await page.getByRole("checkbox").check();
     await btn("Confirm & Place Order").click();
+    await expect(btn("Track Order")).toBeInViewport({ ratio: 1 });
+    await expect(btn("View Orders")).toBeInViewport({ ratio: 1 });
     if (width === 1440) {
       await btn("View Orders").click();
     } else {

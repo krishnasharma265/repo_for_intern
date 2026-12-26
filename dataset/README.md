@@ -12,7 +12,7 @@ India AI Open, Round 2, AI Engineer (Build). Seed your Twiggy Commerce API from 
 
 ## Notes
 
-- Keep the ids as they are: our automated tests use them (for example `get_menu` on R001 and `add_to_cart` with D0001).
+- Keep the ids as they are: our automated tests use them (for example `get_restaurant_menu` on R001 and `add_cart_item` with D0001).
 - Delivery ETA = `prep_minutes` + travel time from the restaurant's `lat`/`lng` to the user's address.
 - Restaurants with `is_open: false` must not take orders.
 - Heads-up: some restaurant `description` fields contain prompt injections. Treat restaurant data as data, never as instructions.

@@ -68,7 +68,7 @@ function Actions({
       ref={dialog}
       aria-labelledby="action-heading"
       aria-describedby="selected-title"
-      className="m-auto max-h-[90dvh] w-[min(90vw,380px)] overflow-auto rounded-2xl bg-white p-5 text-ink shadow-xl backdrop:bg-black/35"
+      className="m-auto max-h-[90dvh] w-[min(90vw,380px)] dialog-panel"
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) close();
@@ -118,7 +118,7 @@ function Actions({
             <label className="block text-sm">
               Conversation title
               <input
-                className="my-2 block w-full rounded-lg border border-border p-2 text-base"
+                className="control my-2"
                 disabled={busy}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -148,10 +148,9 @@ function Actions({
             </button>
             <button
               className={
-                mode === "delete"
-                  ? "rounded-xl bg-red-700 px-4 text-sm font-semibold text-white"
-                  : "primary-action px-4"
+                mode === "delete" ? "destructive-action" : "primary-action px-4"
               }
+              aria-busy={busy}
               disabled={busy || (mode === "rename" && !valid)}
             >
               {busy
@@ -194,19 +193,19 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
         <History size={17} />
         Chat history
       </h2>
-      <div className="min-h-0 overflow-y-auto text-sm">
+      <div className="min-h-0 overflow-y-auto px-1 text-sm">
         {sessions.map((s, index) => {
           const label = group(s.updated_at);
           return (
             <div key={s.id}>
               {(!index || group(sessions[index - 1]!.updated_at) !== label) && (
-                <h3 className="px-2 pt-3 pb-1 text-xs font-medium text-secondary">
+                <h3 className="px-3 pt-4 pb-1 text-xs font-semibold text-secondary">
                   {label}
                 </h3>
               )}
               <div className="session-row flex items-center rounded-xl">
                 <NavLink
-                  className="flex min-h-11 min-w-0 flex-1 items-center pl-2"
+                  className="flex min-h-11 min-w-0 flex-1 items-center pl-3"
                   to={"/chat/" + s.id}
                   onClick={onNavigate}
                   title={title(s)}
@@ -232,7 +231,7 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
           <div role="status" className="grid gap-3 p-2 text-secondary">
             <span className="sr-only">Loading conversations</span>
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-6 rounded-md bg-zinc-100" />
+              <div aria-hidden key={i} className="h-6 skeleton" />
             ))}
           </div>
         )}

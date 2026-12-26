@@ -262,6 +262,7 @@ async def stream_chat(
                             state.execution_id
                         ),
                         "status": state.status,
+                        **({"failure_kind": state.failure_kind} if getattr(state, "failure_kind", None) else {}),
                         "iterations": state.iteration,
                         "memory_saved": memory_saved
                     }

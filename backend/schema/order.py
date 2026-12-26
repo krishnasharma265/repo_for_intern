@@ -77,6 +77,8 @@ class OrderResponse(BaseModel):
 
 class OrderSummaryResponse(BaseModel):
 
+    restaurant_name: str | None = None
+
     id: UUID
 
     restaurant_id: str

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.restaurant_service import supported_city
 from models.cart import Cart, CartItem
 from models.dish import Dish
 from models.restaurant import Restaurant
@@ -49,17 +50,53 @@ async def get_or_create_cart(
 
     return cart
 
+def dish_conflicts(dish: Dish, restaurant: Restaurant | None, profile: UserProfile | None):
+    """Return all applicable cart warnings in checkout rejection order."""
+    issues = {}
+    if restaurant is None or not restaurant.is_open:
+        issues["unavailable"] = "Restaurant is currently unavailable"
+    if profile is None:
+        return issues
+    if restaurant and profile.city.strip().casefold() != restaurant.city.strip().casefold():
+        issues["city"] = "Restaurant is outside your delivery city"
+
+    diet, veg = profile.diet.value, dish.veg_type.value
+    if not (
+        diet == "nonveg"
+        or (diet == "eggetarian" and veg in {"veg", "egg"})
+        or (diet == "veg" and veg == "veg")
+        or (diet == "jain" and veg == "veg" and dish.jain_friendly)
+    ):
+        issues["diet"] = "Dish violates recorded diet"
+
+    restricted = {a.strip().lower() for a in profile.allergens}
+    if restricted and dish.allergens is None:
+        issues["unknown_allergens"] = "Dish allergen information is unavailable"
+    elif restricted:
+        conflicts = restricted.intersection(a.strip().lower() for a in dish.allergens)
+        if conflicts:
+            issues["allergens"] = {
+                "message": "Dish contains recorded allergens",
+                "allergens": sorted(conflicts),
+            }
+    return issues
+
+
 async def build_cart_response(
     cart: Cart,
-    db: AsyncSession
+    db: AsyncSession,
+    *,
+    checkout: bool = False
 ):
 
     result = await db.execute(
-        select(CartItem, Dish)
+        select(CartItem, Dish, Restaurant)
+        .select_from(CartItem)
         .join(
             Dish,
             CartItem.dish_id == Dish.id
         )
+        .outerjoin(Restaurant, Dish.restaurant_id == Restaurant.id)
         .where(
             CartItem.cart_id == cart.id
         )
@@ -74,7 +111,16 @@ async def build_cart_response(
 
     total_items = 0
 
-    for item, dish in rows:
+    profile = await db.get(UserProfile, cart.user_id)
+    owner = rows[0][2] if rows else None
+    for item, dish, restaurant in rows:
+
+        issues = dish_conflicts(dish, restaurant, profile)
+        if checkout and issues:
+            # Distinguish legacy unsupported profiles from a cross-city cart.
+            if "city" in issues:
+                await supported_city(db, profile.city)
+            raise HTTPException(status_code=409, detail=next(iter(issues.values())))
 
         total_price = dish.price * item.quantity
 
@@ -85,16 +131,12 @@ async def build_cart_response(
         items.append({
             "id": item.id,
             "dish_id": dish.id,
+            "conflicts": list(issues),
             "name": dish.name,
             "quantity": item.quantity,
             "unit_price": dish.price,
             "total_price": total_price
         })
-
-    profile = await db.get(
-        UserProfile,
-        cart.user_id
-    )
 
     budget_exceeded = (
         profile is not None
@@ -105,6 +147,8 @@ async def build_cart_response(
         "id": cart.id,
         "user_id": cart.user_id,
         "restaurant_id": cart.restaurant_id,
+        "restaurant_name": owner.name if owner else None,
+        "restaurant_city": owner.city if owner else None,
         "version": cart.version,
         "authorized_budget": cart.authorized_budget,
         "items": items,
@@ -133,57 +177,12 @@ async def validate_dish(
         dish.restaurant_id
     )
 
-    if restaurant is None or not restaurant.is_open:
-
-        raise HTTPException(
-            status_code=409,
-            detail="Restaurant is currently unavailable"
-        )
-
-    profile = await db.get(
-        UserProfile,
-        user_id
-    )
-
-    if profile is not None:
-
-        if profile.city.lower() != restaurant.city.lower():
-
-            raise HTTPException(
-                status_code=409,
-                detail="Restaurant is outside your delivery city"
-            )
-
-        user_allergens = {
-            allergen.strip().lower()
-            for allergen in profile.allergens
-        }
-
-        if user_allergens and dish.allergens is None:
-
-            raise HTTPException(
-                status_code=409,
-                detail="Dish allergen information is unavailable"
-            )
-
-        dish_allergens = {
-            allergen.strip().lower()
-            for allergen in (dish.allergens or [])
-        }
-
-        conflicts = user_allergens.intersection(
-            dish_allergens
-        )
-
-        if conflicts:
-
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "message": "Dish contains recorded allergens",
-                    "allergens": sorted(conflicts)
-                }
-            )
+    profile = await db.get(UserProfile, user_id)
+    issues = dish_conflicts(dish, restaurant, profile)
+    if "city" in issues:
+        await supported_city(db, profile.city)
+    if issues:
+        raise HTTPException(status_code=409, detail=next(iter(issues.values())))
 
     return dish
 

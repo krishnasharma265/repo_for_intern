@@ -11,6 +11,7 @@ from models.user import User
 from services.auth_service import get_current_user
 
 from services.restaurant_service import (
+    delivery_cities,
     search_restaurants,
     get_restaurant
 )
@@ -48,6 +49,14 @@ async def search(
 ):
 
     return await search_restaurants(filters, db)
+
+
+@router.get("/locations/cities", response_model=list[str])
+async def cities(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_commerce_scope(Scope.RESTAURANTS_READ))
+):
+    return await delivery_cities(db)
 
 
 @router.get(

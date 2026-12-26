@@ -17,6 +17,7 @@ class ToolExecution(BaseModel):
     success: bool
 
     duration_ms: float = 0
+    failure: Literal["rejected", "auth", "transient", "uncertain"] | None = None
 
 
 class AgentState(BaseModel):
@@ -54,3 +55,4 @@ class AgentState(BaseModel):
     final_response: str | None = None
 
     error: str | None = None
+    failure_kind: str | None = None

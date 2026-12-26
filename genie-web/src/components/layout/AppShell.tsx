@@ -208,7 +208,11 @@ export function AppShell() {
             <Sparkles size={21} strokeWidth={2.1} />
             Genie
           </div>
-          <Link to="/profile" className="location" title={title}>
+          <Link
+            to="/profile"
+            className="location"
+            title={"Saved delivery city · " + title}
+          >
             <MapPin size={17} />
             <span className="truncate">{title}</span>
             <ChevronDown size={15} />
@@ -216,13 +220,15 @@ export function AppShell() {
           {chatRoute && !expired && (
             <button
               ref={browseButton}
-              className="browse-toggle"
+              className="browse-toggle outline-action px-3"
               aria-label="Browse food"
               aria-pressed={browsing}
               onClick={() => (browsing ? closeBrowse() : showCatalog(true))}
             >
-              <Utensils size={19} />
-              <span>Browse food</span>
+              <Utensils aria-hidden size={18} />
+              <span>
+                Browse<span className="max-md:hidden"> food</span>
+              </span>
             </button>
           )}
           {!desktop && (
@@ -265,6 +271,23 @@ export function AppShell() {
         </div>
       )}
       <main id="workspace" tabIndex={-1} className="workspace">
+        {profile?.delivery_city_supported === false &&
+          location.pathname !== "/profile" && (
+            <p role="alert" className="feedback tone-warning shrink-0">
+              Delivery isn't available in {profile.city}. Choose a supported
+              city before ordering.{" "}
+              <Link
+                className="underline font-semibold"
+                to="/profile"
+                onClick={() => {
+                  close();
+                  showCatalog(false);
+                }}
+              >
+                Update profile
+              </Link>
+            </p>
+          )}
         {expired && (
           <div className="renew-area">
             <AccountForm mode="renew" />
@@ -292,7 +315,7 @@ export function AppShell() {
       )}
       {drawer === "cart" && (
         <Drawer title="Your cart" side="right" onDismiss={close}>
-          <CartPanel drawer browse={browseFood} />
+          <CartPanel drawer close={close} browse={browseFood} />
         </Drawer>
       )}
       <CheckoutDialog

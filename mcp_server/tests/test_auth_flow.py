@@ -125,7 +125,10 @@ async def test_genie_dispatches_cart_with_existing_token(monkeypatch):
     session.list_tools.return_value = ListToolsResult(
         tools=[Tool(name="get_cart", input_schema={"type": "object"})]
     )
-    session.call_tool.return_value = CallToolResult(content=[])
+    session.call_tool.return_value = CallToolResult(content=[], structured_content={
+        "id": str(uuid4()), "user_id": str(uuid4()), "items": [], "version": 1,
+        "total_items": 0, "subtotal": "0.00", "budget_exceeded": False,
+    })
     bearer = secrets.token_urlsafe()
 
     @asynccontextmanager

@@ -2,6 +2,7 @@ from decimal import Decimal
 from typing import Literal
 
 from pydantic import (
+    AliasPath,
     BaseModel,
     Field,
     ConfigDict,
@@ -85,6 +86,9 @@ class DishResponse(BaseModel):
 
     id: str
     restaurant_id: str
+    restaurant_name: str = Field(validation_alias=AliasPath("restaurant", "name"))
+    restaurant_city: str = Field(validation_alias=AliasPath("restaurant", "city"))
+    cuisine: str = Field(validation_alias=AliasPath("restaurant", "cuisine"))
     name: str
 
     veg_type: str

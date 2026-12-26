@@ -23,37 +23,37 @@ export const orderLabels: Record<
     label: "Order placed",
     icon: ReceiptText,
     terminal: false,
-    tone: "bg-orange-50 text-primary-edge",
+    tone: "tone-active",
   },
   ACCEPTED: {
     label: "Order accepted",
     icon: CheckCircle2,
     terminal: false,
-    tone: "bg-blue-50 text-blue-800",
+    tone: "tone-info",
   },
   PREPARING: {
     label: "Preparing your food",
     icon: CookingPot,
     terminal: false,
-    tone: "bg-orange-50 text-primary-edge",
+    tone: "tone-active",
   },
   OUT_FOR_DELIVERY: {
     label: "Out for delivery",
     icon: Bike,
     terminal: false,
-    tone: "bg-indigo-50 text-indigo-800",
+    tone: "tone-progress",
   },
   DELIVERED: {
     label: "Delivered",
     icon: PackageCheck,
     terminal: true,
-    tone: "bg-green-50 text-green-800",
+    tone: "tone-success",
   },
   CANCELLED: {
     label: "Cancelled",
     icon: CircleX,
     terminal: true,
-    tone: "bg-red-50 text-red-800",
+    tone: "tone-error",
   },
 };
 export const when = (value: string | number) =>

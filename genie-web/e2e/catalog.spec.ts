@@ -99,7 +99,12 @@ for (const width of [1440, 900, 390, 320]) {
       page.getByRole("alert").filter({ hasText: "Couldn’t load" }),
     ).toBeVisible();
     await btn("Try again").click();
-    const panel = page.getByRole("region", { name: "Food catalog" });
+    const catalog = page.getByRole("region", { name: "Food catalog" });
+    const panel = catalog.locator(".food-browser");
+    const notice = catalog
+      .getByRole("status")
+      .filter({ hasText: "Cart edits pause" });
+    await expect(notice).toBeVisible();
     const shot = async (name: string) => {
       expect(
         await panel.evaluate(
@@ -128,6 +133,10 @@ for (const width of [1440, 900, 390, 320]) {
         (el.scrollTop =
           el.querySelector("h2")!.getBoundingClientRect().top -
           el.getBoundingClientRect().top),
+    );
+    const banner = (await notice.boundingBox())!;
+    expect(banner.y + banner.height).toBeLessThanOrEqual(
+      (await panel.boundingBox())!.y,
     );
     await shot(width === 390 ? "mobile" : "menu");
     await dish.click();

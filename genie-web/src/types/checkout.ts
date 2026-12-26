@@ -105,7 +105,12 @@ const summary = {
   created_at: date,
 };
 export const parseOrders = shape({
-  orders: list(shape(summary)),
+  orders: list(
+    shape({
+      ...summary,
+      restaurant_name: (value) => (value == null ? undefined : label(value)),
+    }),
+  ),
   total: count,
   limit: positive,
   offset: count,

@@ -1,6 +1,6 @@
 # HTTP contracts
 
-These tables combine runtime `app.openapi()` output with handler and service inspection. They cover 32 Commerce and 3 Genie operations. A declared success shape describes the contract. The [integration record](../PROGRESS.md) identifies operations tested with PostgreSQL.
+These tables combine runtime `app.openapi()` output with handler and service inspection. The current local OpenAPI schema includes 35 Commerce operations. The tables focus on customer-facing operations and the three Genie operations. A declared success shape describes the contract. The [integration record](../PROGRESS.md) identifies operations tested with PostgreSQL.
 
 **Checkout requires revision `f37c9927a481`.** Read `GET /cart/checkout`, display the returned lines, delivery address and exact total, then collect explicit consent. Send cart_version, snapshot_hash, approved_amount (the exact total), confirmed=true and extra_confirmation when required to `POST /cart/confirm`. Submit its confirmation_id to `POST /orders` before expiry. The same owner retrying that ID gets the original order. A different approval for a previously ordered cart fails version validation. On 409 review the current cart again. The order detail and status contracts both expose eta_minutes.
 
@@ -14,6 +14,10 @@ No refresh, logout, cancellation, payment, full transcript pagination or push tr
 - Allow for HTTP 422 on invalid inputs, including missing required headers. FastAPI returns `{"detail":[{"loc":[...],"msg":"...","type":"..."}]}` for validation. Handlers generally return `{"detail":"..."}`. Protected calls can return 401 for missing, expired or invalid credentials and 403 for insufficient scope. Unhandled 500 responses may be plain text.
 
 ## Service rules
+
+- Profile responses include `delivery_city_supported` derived from the restaurant catalog. A false value requires explicit location correction. The API keeps existing cart items and rejects incompatible adds with 422.
+- Phase 8.3 derives delivery cities from distinct restaurant cities, including temporarily closed merchants. Profile creation and location changes trim and match case-insensitively, storing catalog spelling. Unsupported cities return 422 with `Unsupported delivery city`. Previously saved profiles remain readable. Coordinate range and paired-location rules still apply. The dataset has no city polygons or authoritative geocoder.
+- Cart lines report current `conflicts` from the same checks used for adding, increasing quantity and checkout. Values are `unavailable`, `city`, `diet`, `allergens` and `unknown_allergens`. Reading a cart never grants approval. Decreases and removal remain possible. A vegetarian diet excludes egg and non-vegetarian dishes. Jain requires vegetarian and Jain-friendly. Eggetarian permits vegetarian and egg. Allergen matching is exact after trimming and lowercasing. The dataset uses `dairy` and `peanut`. No synonym conversion is performed. An empty list cannot prove safety. The missing-data guard rejects unknown information for customers with restrictions.
 
 - Profile creation defaults to veg and an empty allergen list. PATCH rejects explicit null values and requires city, address and both coordinates together for location edits.
 - Restaurant search requires paired coordinates and both for radius or distance sorting. Default sort is rating. Dish search defaults to rating and open restaurants, validates minimum ≤ maximum and defaults to no excluded allergens. Menu forces the path restaurant and removes the open filter.
@@ -31,9 +35,10 @@ No refresh, logout, cancellation, payment, full transcript pagination or push tr
 | `GET /auth/me` | auth | profile:read | — | 200 UserResponse | — |
 | `POST /auth/token/exchange` | auth | Service | JSON TokenExchangeRequest | 200 TokenResponse | 401 secret/token/user, 403 scopes |
 | `GET /users/me/profile` | user | profile:read | — | 200 UserProfileResponse | 404 profile |
-| `POST /users/me/profile` | user | profile:write | JSON UserProfileCreate | 201 UserProfileResponse | 409 duplicate/insert, 422 allergens |
+| `POST /users/me/profile` | user | profile:write | JSON UserProfileCreate | 201 UserProfileResponse | 409 duplicate/insert, 422 allergens or city |
 | `PATCH /users/me/profile` | user | profile:write | JSON UserProfileUpdate | 200 UserProfileResponse | 404 profile, 409 update, 422 fields |
 | `GET /restaurants` | restaurant | restaurants:read | Query query?: string length≤150 or null, city?: string or null, cuisine?: string or null, min_rating?: number≥0.0≤5.0 or string or null, price_band?: integer≥1 or null, is_open?: boolean or null, latitude?: number≥-90≤90 or null, longitude?: number≥-180≤180 or null, radius_km?: number≤100>0 or null, sort_by?: rating/price/distance, limit?: integer≥1≤100=20, offset?: integer≥0=0 | 200 RestaurantSearchResponse | — |
+| `GET /restaurants/locations/cities` | restaurant | restaurants:read | — | 200 sorted string[] | — |
 | `GET /restaurants/{restaurant_id}` | restaurant | restaurants:read | — | 200 RestaurantResponse | 404 resource |
 | `GET /restaurants/{restaurant_id}/menu` | restaurant | menus:read | Query query?: string length≤150 or null, restaurant_id?: string or null, city?: string or null, cuisine?: string or null, veg_type?: veg/egg/nonveg or null, jain_friendly?: boolean or null, exclude_allergens?: string[] count≤30, min_price?: number≥0.0 or string or null, max_price?: number>0.0 or string or null, min_rating?: number≥0.0≤5.0 or string or null, max_prep_minutes?: integer>0 or null, is_open?: boolean or null=true, sort_by?: price_asc/price_desc/rating/prep_time, limit?: integer≥1≤100=20, offset?: integer≥0=0 | 200 DishSearchResponse | 404 resource |
 | `GET /dishes/search` | dish | menus:read | Query query?: string length≤150 or null, restaurant_id?: string or null, city?: string or null, cuisine?: string or null, veg_type?: veg/egg/nonveg or null, jain_friendly?: boolean or null, exclude_allergens?: string[] count≤30, min_price?: number≥0.0 or string or null, max_price?: number>0.0 or string or null, min_rating?: number≥0.0≤5.0 or string or null, max_prep_minutes?: integer>0 or null, is_open?: boolean or null=true, sort_by?: price_asc/price_desc/rating/prep_time, limit?: integer≥1≤100=20, offset?: integer≥0=0 | 200 DishSearchResponse | — |
@@ -43,8 +48,8 @@ No refresh, logout, cancellation, payment, full transcript pagination or push tr
 | `POST /cart/items` | cart | cart:write | JSON CartItemCreate | 200 CartResponse | 404 dish, 409 constraints, 422 quantity |
 | `PATCH /cart/items/{dish_id}` | cart | cart:write | JSON CartItemUpdate | 200 CartResponse | 404 resource, 409 constraints |
 | `DELETE /cart/items/{dish_id}` | cart | cart:write | — | 200 CartResponse | 404 resource |
-| `GET /cart/checkout` | confirmation | checkout:prepare | — | 200 CheckoutResponse | 404 dish, 409 checkout |
-| `POST /cart/confirm` | confirmation | orders:create | JSON ConfirmationRequest | 200 ConfirmationResponse | 400 consent, 404 dish, 409 checkout |
+| `GET /cart/checkout` | confirmation | checkout:prepare | — | 200 CheckoutResponse | 404 dish, 409 checkout, 422 unsupported legacy city |
+| `POST /cart/confirm` | confirmation | orders:create | JSON ConfirmationRequest | 200 ConfirmationResponse | 400 consent, 404 dish, 409 checkout, 422 unsupported legacy city |
 | `POST /orders` | order | orders:create | JSON OrderCreate | 200 OrderResponse | 404 confirmation, 409 stale, pending, expired or unauthorized approval |
 | `GET /orders` | order | orders:read | Query status?: OrderStatus or null, limit?: integer≥1≤100=20, offset?: integer≥0=0 | 200 OrderListResponse | — |
 | `GET /orders/{order_id}` | order | orders:read | — | 200 OrderResponse | 404 resource |
@@ -62,15 +67,15 @@ No refresh, logout, cancellation, payment, full transcript pagination or push tr
 ### Commerce JSON shapes
 
 - **CartItemCreate** `dish_id: string, quantity?: integer≥1.0≤99.0=1`
-- **CartItemResponse** `id: uuid, dish_id: string, name: string, quantity: integer, unit_price: string, total_price: string`
+- **CartItemResponse** `conflicts: string[], id: uuid, dish_id: string, name: string, quantity: integer, unit_price: string, total_price: string`
 - **CartItemUpdate** `quantity: integer≥1.0≤99.0`
-- **CartResponse** `id: uuid, user_id: uuid, restaurant_id: string or null, version: integer, authorized_budget: string or null, items: CartItemResponse[], total_items: integer, subtotal: string, budget_exceeded: boolean`
+- **CartResponse** `restaurant_name: string or null, restaurant_city: string or null, id: uuid, user_id: uuid, restaurant_id: string or null, version: integer, authorized_budget: string or null, items: CartItemResponse[], total_items: integer, subtotal: string, budget_exceeded: boolean`
 - **CheckoutResponse** `cart_id: uuid, cart_version: integer, restaurant_id: string, items: CartItemResponse[], subtotal: string, total_amount: string, snapshot_hash: string, delivery_address: string, budget_exceeded: boolean, requires_extra_confirmation: boolean`
 - **ConfirmationRequest** `cart_version: integer≥1.0, snapshot_hash: string length≥64 length≤64, approved_amount: number>0.0 or string, confirmed: boolean, extra_confirmation?: boolean=false`
 - **ConfirmationResponse** `confirmation_id: uuid, cart_id: uuid, cart_version: integer, total_amount: string, expires_at: date-time, status: string`
 - **ConversationHistoryResponse** `messages: ConversationMessage[], last_message_id: integer`
 - **ConversationMessage** `role: user/assistant/tool, content?: string or null, tool_calls?: object[] or null, tool_call_id?: string or null`
-- **DishResponse** `id: string, restaurant_id: string, name: string, veg_type: string, jain_friendly: boolean, allergens: string[], price: string, prep_minutes: integer, rating: string`
+- **DishResponse** `restaurant_name: string, restaurant_city: string, cuisine: string, id: string, restaurant_id: string, name: string, veg_type: string, jain_friendly: boolean, allergens: string[], price: string, prep_minutes: integer, rating: string`
 - **DishSearchResponse** `total: integer, limit: integer, offset: integer, dishes: DishResponse[]`
 - **LoginRequest** `email: email, password: string length≥1 length≤128`
 - **OrderCreate** `confirmation_id: uuid`
@@ -80,7 +85,7 @@ No refresh, logout, cancellation, payment, full transcript pagination or push tr
 - **OrderStatus** `PLACED/ACCEPTED/PREPARING/OUT_FOR_DELIVERY/DELIVERED/CANCELLED`
 - **OrderStatusHistoryResponse** `status: OrderStatus, message?: string or null, created_at: date-time`
 - **OrderStatusResponse** `order_id: uuid, status: OrderStatus, eta_minutes: integer, history: OrderStatusHistoryResponse[]`
-- **OrderSummaryResponse** `id: uuid, restaurant_id: string, status: OrderStatus, total_amount: string, created_at: date-time`
+- **OrderSummaryResponse** `restaurant_name: string or null, id: uuid, restaurant_id: string, status: OrderStatus, total_amount: string, created_at: date-time`
 - **RegisterRequest** `name: string length≥2 length≤100, email: email, password: string length≥8 length≤128`
 - **RestaurantResponse** `id: string, name: string, city: string, cuisine: string, description: string, lat: number, lng: number, rating: string, open_hours: string, is_open: boolean, price_band: integer, distance_km?: number or null`
 - **RestaurantSearchResponse** `total: integer, limit: integer, offset: integer, restaurants: RestaurantResponse[]`

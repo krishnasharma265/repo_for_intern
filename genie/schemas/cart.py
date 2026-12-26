@@ -10,6 +10,7 @@ class CartItemResponse(BaseModel):
 
     dish_id: str
 
+    conflicts: list[str] = Field(default_factory=list)
     name: str
 
     quantity: int = Field(gt=0)
@@ -25,6 +26,8 @@ class CartResponse(BaseModel):
 
     user_id: UUID
 
+    restaurant_name: str | None = None
+    restaurant_city: str | None = None
     restaurant_id: str | None = None
 
     version: int = Field(ge=1)

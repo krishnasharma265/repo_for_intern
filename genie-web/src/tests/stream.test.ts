@@ -1,7 +1,9 @@
+import { checkoutData } from "./checkoutFixtures";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SSEParser } from "@/api/sse";
 import { streamChat } from "@/api/genie";
 import { decodeEvent } from "@/types/events";
+import { useCart } from "@/stores/cart";
 import { useChat } from "@/stores/chat";
 import { useAuth } from "@/stores/auth";
 import {
@@ -436,4 +438,96 @@ it("removes active tool state on logout before signing in as someone else", asyn
   await useAuth.getState().login({ ...credentials, email: other.email });
   expect(chat().sessionId).toBeUndefined();
   expect(chat().turns).toEqual([]);
+});
+
+it("preserves blank lines split between streamed recommendation fragments", async () => {
+  const { write } = open();
+  const task = chat().send();
+  const parts = [
+    "**1. Bhel Puri**\n",
+    "\nRestaurant: Dosa Cafe 8\n",
+    "\n| Dish | Price |\n",
+    "| --- | --- |\n",
+    "| Bhel Puri | ₹120 |",
+  ];
+  const content = parts.join("");
+  write(
+    start +
+      parts
+        .map((content) => frame("response.delta", { iteration: 1, content }))
+        .join(""),
+  );
+  await vi.waitFor(() => expect(last()?.assistant.content).toBe(content));
+  write(
+    frame("response.completed", { content }) +
+      frame("memory.saved", session) +
+      end(),
+  );
+  await task;
+  expect(useCart.getState().genie).toBe(false);
+  expect(useCart.getState().uncertain).toBe(false);
+  expect(last()?.assistant.content).toBe(content);
+});
+
+it("keeps the saved delivery city distinct from a temporary restaurant search", async () => {
+  useAuth.setState({
+    profile: checkoutData(user.id).profile,
+    profileState: "ready",
+  });
+  const tool = { tool_name: "search_dishes", tool_call_id: "search" };
+  setup(
+    response(
+      start +
+        frame("tool.started", tool) +
+        frame("tool.completed", { ...tool, success: true, duration_ms: 4 }) +
+        frame("response.completed", { content: "Mumbai options" }) +
+        end(),
+    ),
+  );
+  await chat().send();
+  expect(last()?.notices.join(" ")).toContain("Saved delivery city: Pune");
+  expect(useAuth.getState().profile?.city).toBe("Pune");
+});
+
+it("releases the composer after definitive rejection without a conflicting cart notice", async () => {
+  const source = "add_cart_item";
+  const content = "Choose a supported city.";
+  setup(
+    response(
+      start +
+        toolFrame("a", source) +
+        frame("checkout.invalidated", {
+          source,
+          reason: "cart_mutation_attempted",
+          message: "Review checkout",
+        }) +
+        toolFrame("a", source, false) +
+        frame("cart.updated", {
+          source,
+          success: false,
+          refresh_required: true,
+          outcome: "rejected",
+        }) +
+        frame("response.completed", { content }) +
+        frame("agent.completed", {
+          ...session,
+          ...execution,
+          status: "failed",
+          memory_saved: false,
+          iterations: 1,
+          failure_kind: "rejected",
+        }),
+    ),
+  );
+  await chat().send();
+  expect(chat().active).toBeUndefined();
+  expect(useCart.getState().genie).toBe(false);
+  expect(useCart.getState().uncertain).toBe(false);
+  expect(last()?.assistant.content).toBe(content);
+  expect(last()?.phase).toBe("failed");
+  expect(last()?.tools.get("a")?.status).toBe("failed");
+  expect(last()?.notices).toEqual([]);
+  setup(response(start + final + end()));
+  await chat().send();
+  expect(last()?.phase).toBe("completed");
 });

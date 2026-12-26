@@ -16,6 +16,15 @@ export class ApiError extends Error {
   }
 }
 
+function transportFailure(signal?: AbortSignal) {
+  if (!signal?.aborted) return new ApiError("network");
+  return new ApiError(
+    "cancelled",
+    undefined,
+    signal.reason?.name === "TimeoutError" ? "timeout" : undefined,
+  );
+}
+
 function client(base: "/api/commerce" | "/api/genie") {
   async function send(path: string, options: Options, accept: string) {
     const route = path.split("?", 1)[0] ?? "";
@@ -58,7 +67,7 @@ function client(base: "/api/commerce" | "/api/genie") {
       return { response, json, mime };
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      throw new ApiError(signal?.aborted ? "cancelled" : "network");
+      throw transportFailure(signal);
     }
   }
   return {
@@ -73,7 +82,7 @@ function client(base: "/api/commerce" | "/api/genie") {
       try {
         text = await response.text();
       } catch {
-        throw new ApiError(options.signal?.aborted ? "cancelled" : "network");
+        throw transportFailure(options.signal);
       }
       if (text.length === 0) return undefined;
       try {

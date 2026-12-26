@@ -1,47 +1,87 @@
+/* Keep the cart mounted so the native dialog can restore focus on dismissal. */
+.app-shell:has(.checkout[open]) .drawer[open] {
+  visibility: hidden;
+}
+.app-shell:has(.checkout[open]) .drawer::backdrop {
+  background: transparent;
+}
 .checkout {
   margin: auto;
-  width: min(540px, 94vw);
+  width: min(560px, 94vw);
   max-width: none;
-  max-height: 92dvh;
-  border-radius: 20px;
-  color: var(--color-ink);
+  max-height: 94dvh;
+  border-radius: var(--radius-dialog);
   overflow-wrap: anywhere;
-  background: white;
+  overflow-y: auto;
 }
 .checkout[open] {
   display: flex;
   flex-direction: column;
 }
-.checkout::backdrop {
-  background: rgb(24 24 27 / 46%);
-}
 .checkout header,
-.checkout section,
+.checkout-body,
 .checkout footer {
-  padding: 16px 24px;
+  padding: var(--dialog-block) var(--dialog-inline);
 }
 .checkout header,
 .checkout footer {
-  flex-shrink: 0;
+  flex: none;
+}
+.checkout-body {
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-block: 12px;
+}
+.checkout footer {
+  background: var(--color-background);
 }
 .checkout footer:empty {
   display: none;
 }
-.checkout label {
+.checkout-line {
+  padding-block: 12px;
+}
+.checkout-restaurant {
+  margin-top: 16px;
+}
+.approval {
+  min-width: 0;
+  margin-top: 16px;
+}
+.approval label {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
-  margin-top: 6px;
+  min-height: var(--spacing-target);
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  scroll-margin-block: 12px;
 }
-.checkout input {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  accent-color: var(--color-primary-edge);
+.approval label:has(:checked) {
+  border-color: var(--color-primary-edge);
+  background: var(--color-primary-soft);
 }
-.checkout fieldset {
-  min-width: 0;
+.receipt-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-success-soft);
+}
+.receipt-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+}
+.receipt-actions button {
+  padding-inline: 4px;
+}
+.receipt-actions .ghost-action {
+  font-size: var(--text-sm);
 }
 @media (max-width: 640px) {
   .checkout {
@@ -50,15 +90,45 @@
     max-height: 100dvh;
     border-radius: 0;
   }
-  .checkout section {
+  .checkout-body {
     flex: 1;
   }
-  .checkout header,
-  .checkout section,
   .checkout footer {
-    padding: 12px 16px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+/* A single scroll region keeps long approvals and recovery actions reachable. */
+@media (max-height: 700px) {
+  .checkout {
+    max-height: 100dvh;
+    --dialog-block: 8px;
+  }
+  .checkout header {
+    padding-block: 4px;
+  }
+  .checkout-body {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  .checkout-body .highlight-panel {
+    padding: 8px 12px;
+  }
+  .checkout-line {
+    padding-block: 6px;
+  }
+  .checkout-restaurant,
+  .approval {
+    margin-top: 8px;
+  }
+  .approval label {
+    padding: 6px 8px;
+    margin-top: 4px;
+    gap: 8px;
   }
   .checkout footer {
-    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .receipt-actions .ghost-action {
+    font-size: var(--text-compact);
   }
 }

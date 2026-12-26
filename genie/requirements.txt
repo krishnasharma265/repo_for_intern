@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+pydantic>=2,<3
+pydantic-settings
+python-dotenv
+httpx
+openai
+groq
+jsonschema>=4,<5
+pytest
+pytest-asyncio
+
+mcp[cli]==2.4.1

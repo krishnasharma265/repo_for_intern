@@ -3,7 +3,7 @@ import logging
 
 
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.database import SessionLocal
@@ -84,49 +84,6 @@ def get_pending_transitions(
             pending.append(status)
 
     return pending
-
-async def update_order_status(
-    order: Order,
-    db: AsyncSession,
-    now: datetime
-):
-
-    elapsed_seconds = (
-        now - order.created_at
-    ).total_seconds()
-
-    pending_statuses = get_pending_transitions(
-        order.status,
-        elapsed_seconds
-    )
-
-    for new_status in pending_statuses:
-
-        order.status = new_status
-
-        history = OrderStatusHistory(
-            order_id=order.id,
-            status=new_status,
-            message=STATUS_MESSAGES[new_status]
-        )
-
-        db.add(history)
-
-        # Preserve sequential history insertion.
-        await db.flush()
-
-        logger.info(
-            "Order %s transitioned to %s",
-            order.id,
-            new_status.value
-        )
-
-    return len(pending_statuses)
-
-from datetime import timedelta
-
-from sqlalchemy import or_, and_
-
 
 async def process_orders(
     db: AsyncSession

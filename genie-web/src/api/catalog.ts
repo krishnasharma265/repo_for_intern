@@ -55,6 +55,8 @@ function restaurant(value: unknown): Restaurant {
 function dish(value: unknown): Dish {
   base(value);
   id(value.restaurant_id);
+  for (const field of [value.restaurant_name, value.restaurant_city])
+    check(field === undefined || typeof field === "string");
   check(
     typeof value.price === "string" &&
       /^\d+(?:\.\d{1,2})?$/.test(value.price) &&
@@ -148,4 +150,15 @@ export async function getDish(key: string, signal?: AbortSignal) {
   );
   check(data.id === key);
   return data;
+}
+
+export async function deliveryCities(signal: AbortSignal) {
+  const values = await authenticated.commerce("/restaurants/locations/cities", {
+    signal,
+  });
+  check(
+    Array.isArray(values) &&
+      values.every((city: unknown) => typeof city === "string" && city.trim()),
+  );
+  return values as string[];
 }

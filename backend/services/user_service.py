@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from models.user import UserProfile
+from services.restaurant_service import supported_city, delivery_cities
 
 from schema.user import UserProfileCreate,UserProfileUpdate
 
@@ -50,6 +51,7 @@ async def create_user_profile(
         )
 
     profile_data = data.model_dump()
+    profile_data["city"] = await supported_city(db, data.city)
 
     profile_data["allergens"] = normalize_allergens(data.allergens)
 
@@ -90,6 +92,10 @@ async def get_user_profile(
             detail="User profile not found"
         )
 
+    profile.delivery_city_supported = any(
+        city.casefold() == " ".join(profile.city.split()).casefold()
+        for city in await delivery_cities(db)
+    )
     return profile
 
 
@@ -142,6 +148,10 @@ async def update_user_profile(
                 "longitude together when updating location"
             )
         )
+
+    if provided_fields:
+        update_data["city"] = await supported_city(db, update_data["city"])
+        profile.delivery_city_supported = True
 
     for field, value in update_data.items():
 

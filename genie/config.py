@@ -5,7 +5,12 @@ load_dotenv(override=True)
 
 
 class GenieSettings(BaseSettings):
+    LLM_PROVIDER: str = "mantle"
 
+    AWS_BEARER_TOKEN_BEDROCK: str = ""
+    AWS_REGION: str = ""
+    ERGO_MODEL: str = ""
+    MANTLE_BASE_URL: str = ""
     GENIE_APP_NAME: str = "Genie"
     GENIE_PORT: int = 8002
 

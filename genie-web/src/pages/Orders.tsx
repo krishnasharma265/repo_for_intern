@@ -41,16 +41,20 @@ function History({ refresh }: { refresh: () => void }) {
       <div className="order-row">
         <h1>Orders</h1>
         <button
-          className="food-link"
+          className="ghost-action px-2 text-sm"
           disabled={status === "loading"}
           onClick={refresh}
         >
-          <RefreshCw size={16} />
+          <RefreshCw
+            size={16}
+            aria-hidden
+            className={status === "loading" ? "spinner" : undefined}
+          />
           Refresh orders
         </button>
       </div>
       {["unknown", "checking"].includes(checkout.phase) && (
-        <div className="order-box mb-4">
+        <div className="feedback tone-warning mb-4">
           Your last checkout is unresolved. Similar orders do not confirm the
           outcome. Reloading, signing out or session expiry clears recovery
           information.
@@ -60,8 +64,8 @@ function History({ refresh }: { refresh: () => void }) {
         </div>
       )}
 
-      {data && (
-        <p className="text-sm mb-4 text-zinc-600">
+      {data && data.total > 0 && (
+        <p className="text-sm mb-4 text-secondary">
           {data.orders.length} of {data.total} orders · Updated{" "}
           {when(data.updated)}
         </p>
@@ -70,8 +74,11 @@ function History({ refresh }: { refresh: () => void }) {
         (data.orders.length ? (
           <OrderList orders={data.orders} />
         ) : (
-          <div className="order-box text-center">
-            <ReceiptText className="mx-auto my-5 text-primary-edge" size={42} />
+          <div className="order-box empty-state py-8">
+            <ReceiptText
+              className="mx-auto my-5 size-icon-empty text-primary-edge"
+              aria-hidden
+            />
             <h2>No orders yet</h2>
             <p className="mt-2 mb-5">
               Your simulated orders will appear here after checkout.
@@ -83,7 +90,7 @@ function History({ refresh }: { refresh: () => void }) {
         ))}
       {status === "loading" && <OrderLoading />}
       {status === "error" && (
-        <div role="alert">
+        <div role="alert" className="feedback tone-error">
           Couldn’t load orders.
           <button className="food-link" onClick={next}>
             Try again
@@ -91,7 +98,7 @@ function History({ refresh }: { refresh: () => void }) {
         </div>
       )}
       {status === "ready" && data && data.offset + data.limit < data.total && (
-        <button onClick={next} className="food-link mx-auto">
+        <button onClick={next} className="outline-action flex mx-auto mt-4">
           Load more orders
         </button>
       )}

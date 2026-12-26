@@ -10,7 +10,8 @@ import {
   deferredResponse,
 } from "./authFixtures";
 import { checkoutData } from "./checkoutFixtures";
-import { useCheckout } from "@/stores/checkout";
+import { useCheckout, checkoutFailure } from "@/stores/checkout";
+import { ApiError } from "@/api/http";
 import { useCart } from "@/stores/cart";
 import { useAuth } from "@/stores/auth";
 import { useChat } from "@/stores/chat";
@@ -364,4 +365,110 @@ it("never repeats placement after a changed recovery snapshot", async () => {
   expect(paths().filter((p) => p === "POST /api/commerce/orders")).toHaveLength(
     1,
   );
+});
+
+it("maps only known checkout details to safe actions", () => {
+  expect(
+    checkoutFailure(
+      new ApiError("http", 409, {
+        message: "Dish contains recorded allergens",
+        allergens: ["private"],
+      }),
+    ),
+  ).toEqual({
+    error: "An item contains a restricted allergen. Remove it before checkout.",
+    remedy: "cart",
+  });
+  expect(
+    checkoutFailure(new ApiError("http", 422, "Unsupported delivery city"))
+      .remedy,
+  ).toBe("profile");
+  expect(
+    checkoutFailure(new ApiError("http", 409, "Cart is empty")).remedy,
+  ).toBe("browse");
+  expect(
+    checkoutFailure(new ApiError("http", 500, "private")).error,
+  ).not.toContain("private");
+  expect(checkoutFailure(new ApiError("network")).error).toMatch(/connect/);
+});
+
+it("repeats only a timed-out preview read and leaves consent unchecked", async () => {
+  const timeout = AbortSignal.abort(
+    new DOMException("deadline", "TimeoutError"),
+  );
+  vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeout);
+  mock.mockImplementationOnce(async (_, init) => {
+    init?.signal?.throwIfAborted();
+    throw Error("expected a deadline");
+  });
+  reply(f.preview);
+  await state().start();
+  expect(paths()).toEqual(Array(2).fill("GET /api/commerce/cart/checkout"));
+  expect(state().phase).toBe("review");
+  expect(state().consent).toBe(false);
+});
+
+it("retains a safe timeout reason after a second deadline", async () => {
+  const timeout = AbortSignal.abort(
+    new DOMException("deadline", "TimeoutError"),
+  );
+  vi.spyOn(AbortSignal, "timeout")
+    .mockReturnValueOnce(timeout)
+    .mockReturnValueOnce(timeout);
+  const expire: typeof fetch = async (_, init) => {
+    init?.signal?.throwIfAborted();
+    throw Error("expected a deadline");
+  };
+  mock.mockImplementationOnce(expire).mockImplementationOnce(expire);
+  reply(f.cart);
+  await state().start();
+  expect(state().error).toMatch(/timed out/);
+  expect(paths()).toEqual([
+    "GET /api/commerce/cart/checkout",
+    "GET /api/commerce/cart/checkout",
+    "GET /api/commerce/cart",
+  ]);
+});
+
+it("does not replay a timed-out confirmation", async () => {
+  await review();
+  state().approve(true);
+  vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(
+    AbortSignal.abort(new DOMException("deadline", "TimeoutError")),
+  );
+  mock.mockImplementationOnce(async (_, init) => {
+    init?.signal?.throwIfAborted();
+    throw Error("expected a deadline");
+  });
+  reply(f.cart);
+  await state().submit();
+  expect(paths().filter((p) => p.startsWith("POST"))).toEqual([
+    "POST /api/commerce/cart/confirm",
+  ]);
+  expect(state().consent).toBe(false);
+});
+
+it("treats a Genie summary without item IDs only as a hint and verifies the Commerce lines", async () => {
+  const item = f.preview.items[0]!;
+  const prepared = decodeEvent("checkout.prepared", {
+    ...f.preview,
+    timestamp: new Date().toISOString(),
+    requires_confirmation: true,
+    items: [
+      {
+        dish_id: item.dish_id,
+        name: item.name,
+        unit_price: item.unit_price,
+        total_price: item.total_price,
+        quantity: item.quantity,
+      },
+    ],
+  })!;
+  if (prepared.type !== "checkout.prepared") throw Error("invalid event");
+  reply({ ...f.preview, items: [{ ...item, conflicts: [] }] });
+  await state().start(prepared.data);
+  expect(state().phase).toBe("review");
+  expect(state().preview?.items[0]?.id).toBe(item.id);
+  expect(state().consent).toBe(false);
+  expect(paths()).toEqual(["GET /api/commerce/cart/checkout"]);
 });

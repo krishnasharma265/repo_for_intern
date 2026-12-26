@@ -64,6 +64,9 @@ function profile(value: unknown, owner: string): Profile {
   return {
     user_id,
     updated_at,
+    ...(value.delivery_city_supported === false
+      ? { delivery_city_supported: false }
+      : {}),
     city,
     address,
     diet: choice,
@@ -184,6 +187,11 @@ export function authError(
           context === "register"
             ? "Unable to create this account. The email may already be registered."
             : "Profile conflict. Reload your profile and try again.",
+      };
+    if (context === "profile" && error.detail === "Unsupported delivery city")
+      return {
+        kind: "validation",
+        message: "Select a supported delivery city.",
       };
     if (error.status === 422)
       return {

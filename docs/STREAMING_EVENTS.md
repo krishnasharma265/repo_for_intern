@@ -29,15 +29,15 @@ Every row also carries `timestamp:string`. IDs are strings, session IDs encode U
 | `tool.started` | tool_call_id, tool_name | Before executor checks |
 | `checkout.invalidated` | reason="cart_mutation_attempted", source, message | Discard preview before a recognized mutation, even on failure |
 | `tool.completed` | tool_call_id, tool_name, success:boolean, duration_ms:number | Metadata only |
-| `cart.updated` | source:string, success:boolean, refresh_required:boolean, optional cart | See below |
+| `cart.updated` | source:string, success:boolean, refresh_required:boolean, optional cart and outcome | See below |
 | `checkout.prepared` | flattened preview and requires_confirmation=true | Successful preview_checkout extraction |
 | `checkout.error` | message | Preview extraction failed after nominal success |
 | `response.completed` | content | Full final text or iteration-limit fallback |
 | `memory.saved` | session_id | Completed turn persisted |
 | `agent.error` | message | Execution, streaming or save error |
-| `agent.completed` | session_id, execution_id, status, iterations, memory_saved:boolean | Status is completed, failed or iteration_limit |
+| `agent.completed` | session_id, execution_id, status, iterations, memory_saved:boolean, optional failure_kind | Status is completed, failed or iteration_limit |
 
-`genie/schemas/cart.py` mirrors [CartResponse](API_CONTRACTS.md). Successful parsing yields the cart with refresh false. Unparseable success or failed mutation yields refresh true without a cart. Failed reads emit no cart update. The read is `get_cart`. Mutations are `add_cart_item`, `update_cart_item`, `remove_cart_item` and `clear_cart`. The preview shape is CheckoutResponse with item IDs removed (dish_id remains), plus requires_confirmation. The loopback test verified checkout.invalidated before the add, cart.updated after success, checkout.prepared after preview_checkout and memory.saved before agent.completed. The model was mocked. No protocol change was required.
+`genie/schemas/cart.py` mirrors [CartResponse](API_CONTRACTS.md). Successful parsing yields the cart with refresh false. Rejected mutations emit success false, refresh true and outcome rejected. Ambiguous or malformed write results emit outcome uncertain and trigger one get_cart read. A read snapshot does not confirm the write. Tool failure stops the batch with a response.completed explanation and failed agent.completed (failure_kind rejected, auth, transient or uncertain). Failed reads emit no cart update. The read is `get_cart`. Mutations are `add_cart_item`, `update_cart_item`, `remove_cart_item` and `clear_cart`. The preview shape is CheckoutResponse with item IDs removed (dish_id remains), plus requires_confirmation. The loopback test verified checkout.invalidated before the add, cart.updated after success, checkout.prepared after preview_checkout and memory.saved before agent.completed. The model was mocked. No protocol change was required.
 
 ## Consumption
 

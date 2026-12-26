@@ -1,29 +1,115 @@
+name: twiggy
+x-auth: &auth
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in root .env}
+  MCP_SERVICE_SECRET: ${MCP_SERVICE_SECRET:?Set MCP_SERVICE_SECRET in root .env}
+  OAUTH_INTERNAL_SERVICE_KEY: ${OAUTH_INTERNAL_SERVICE_KEY:?Set OAUTH_INTERNAL_SERVICE_KEY in root .env}
+  OAUTH_ISSUER: ${OAUTH_ISSUER:-http://localhost:8003}
+  OAUTH_RESOURCE_URL: ${OAUTH_RESOURCE_URL:-http://localhost:8001/mcp}
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: twiggy-backend:local
+  env_file: backend/.env.example
+  environment:
+    <<: *auth
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy}
+    EVAL_ENABLED: ${EVAL_ENABLED:-false}
+x-oauth: &oauth
+  build: ./oauth_server
+  image: twiggy-oauth:local
+  env_file: oauth_server/.env.example
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-twiggy}
+    INTERNAL_SERVICE_KEY: ${OAUTH_INTERNAL_SERVICE_KEY:?Set OAUTH_INTERNAL_SERVICE_KEY}
+    OAUTH_ISSUER: ${OAUTH_ISSUER:-http://localhost:8003}
+    MCP_RESOURCE_URL: ${OAUTH_RESOURCE_URL:-http://localhost:8001/mcp}
 services:
-
   postgres:
     image: postgres:17-alpine
-    container_name: twiggy_postgres
-
-    restart: unless-stopped
-
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
-
-    volumes:
-      - twiggy_postgres_data:/var/lib/postgresql/data
-
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy}
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5435}:5432"]
+    volumes: [twiggy_docker_data:/var/lib/postgresql/data]
     healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
-      retries: 10
-
+      retries: 20
+    restart: unless-stopped
+  commerce-migrate:
+    <<: *backend
+    command: [python, -m, alembic, upgrade, head]
+    depends_on:
+      postgres: {condition: service_healthy}
+  oauth-migrate:
+    <<: *oauth
+    command: [node, dist/database/migrate.js]
+    depends_on:
+      commerce-migrate: {condition: service_completed_successfully}
+  backend:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      oauth-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  oauth_server:
+    <<: *oauth
+    ports: ["127.0.0.1:8003:8003"]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8003/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  mcp_server:
+    build: ./mcp_server
+    env_file: mcp_server/.env.example
+    environment: *auth
+    ports: ["127.0.0.1:8001:8001"]
+    depends_on:
+      oauth_server: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1',8001),3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  genie:
+    build: ./genie
+    env_file: genie/.env.example
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-mantle}
+      AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      AWS_REGION: ${AWS_REGION:-}
+      ERGO_MODEL: ${ERGO_MODEL:-}
+      MANTLE_BASE_URL: ${MANTLE_BASE_URL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
+    ports: ["127.0.0.1:8002:8002"]
+    depends_on:
+      mcp_server: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  genie-web:
+    build: ./genie-web
+    env_file: genie-web/.env.example
+    ports: ["127.0.0.1:5173:5173"]
+    depends_on:
+      genie: {condition: service_healthy}
+    restart: unless-stopped
 volumes:
-  twiggy_postgres_data:
+  twiggy_docker_data:

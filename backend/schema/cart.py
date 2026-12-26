@@ -31,6 +31,7 @@ class CartItemResponse(BaseModel):
 
     id: UUID
     dish_id: str
+    conflicts: list[str] = Field(default_factory=list)
     name: str
     quantity: int
     unit_price: Decimal
@@ -42,6 +43,8 @@ class CartResponse(BaseModel):
     id: UUID
     user_id: UUID
 
+    restaurant_name: str | None = None
+    restaurant_city: str | None = None
     restaurant_id: str | None
 
     version: int

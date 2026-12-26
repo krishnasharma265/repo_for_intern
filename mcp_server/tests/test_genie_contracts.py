@@ -182,3 +182,69 @@ async def test_diet_schema_and_forwarding(name, monkeypatch):
         assert params.get("veg_type") == diet and ("veg_type" in params) == (diet is not None)
         assert params["max_price"] == 180 and params["min_price"] == 0
         assert params["jain_friendly"] is False and "query" not in params
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure,kind", [
+    ("Unsupported delivery city", "rejected"),
+    ("Commerce authentication failed", "auth"),
+    ("Too many requests", "transient"),
+    (TimeoutError(), "uncertain"),
+    (CallToolResult(content=[]), "uncertain"),
+    (None, None),
+    ("limit", "iteration_limit"),
+])
+async def test_cart_execution_barrier(monkeypatch, failure, kind):
+    from contextlib import asynccontextmanager
+    from mcp.types import TextContent
+
+    session = AsyncMock()
+    session.list_tools.return_value = ListToolsResult(tools=await mcp.list_tools())
+
+    @asynccontextmanager
+    async def connect(*args, **kwargs):
+        yield session
+
+    cart = CallToolResult(content=[], structured_content={
+        "id": str(uuid4()), "user_id": str(uuid4()), "items": [], "version": 1,
+        "total_items": 0, "subtotal": "0.00", "budget_exceeded": False,
+    })
+    if kind == "iteration_limit":
+        calls = [call("get_cart", {})]
+        session.call_tool.return_value = cart
+    elif kind is None:
+        calls = [call("clear_cart", {}), call("get_cart", {})]
+        session.call_tool.return_value = cart
+    else:
+        calls = [call("add_cart_item", {"dish_id": "D"}) for _ in range(2)]
+        calls += [call("search_restaurants", {}), call("preview_checkout", {})]
+        if isinstance(failure, str):
+            failure = CallToolResult(is_error=True, content=[
+                TextContent(type="text", text="Error executing tool add_cart_item: " + failure)
+            ])
+        session.call_tool.side_effect = [failure, cart]
+    for index, item in enumerate(calls):
+        item.id = str(index)
+    model = AsyncMock(return_value=SimpleNamespace(content=None, tool_calls=calls))
+    if kind is None:
+        model.side_effect = [model.return_value, SimpleNamespace(content="Done", tool_calls=[])]
+    monkeypatch.setattr(engine, "get_mcp_session", connect)
+    monkeypatch.setattr(engine, "generate_streaming_response", model)
+    events = AsyncMock()
+    state = await engine.run_agent("Test", "test", on_event=events)
+    updates = [c.args[1] for c in events.await_args_list if c.args[0] == "cart.updated"]
+    names = [c.kwargs["name"] for c in session.call_tool.await_args_list]
+    if kind == "iteration_limit":
+        assert state.status == kind and len(names) == state.max_iterations
+    elif kind is None:
+        assert state.status == "completed" and names == ["clear_cart", "get_cart"]
+        assert all(u["success"] and u["cart"]["total_items"] == 0 for u in updates)
+    else:
+        assert state.status == "failed" and state.failure_kind == kind
+        assert state.final_response and model.await_count == 1
+        assert not updates[0]["success"] and updates[0]["refresh_required"]
+        if kind == "uncertain":
+            assert names == ["add_cart_item", "get_cart"]
+            assert updates[0]["outcome"] == kind and updates[1]["cart"]["total_items"] == 0
+        else:
+            assert names == ["add_cart_item"] and updates[0]["outcome"] == "rejected"
