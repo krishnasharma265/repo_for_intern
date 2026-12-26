@@ -46,7 +46,7 @@ async def test_login_and_delegation_preserve_identity():
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as commerce:
         for _ in range(2):
             uid = uuid4()
-            user = SimpleNamespace(id=uid, name="Test", email=f"{uid}@example.com", password_hash=hashed)
+            user = SimpleNamespace(id=uid, is_active=True, name="Test", email=f"{uid}@example.com", password_hash=hashed)
             users[uid] = user
             db.execute.return_value = Mock(scalar_one_or_none=lambda: user)
             response = await commerce.post("/auth/login", json={"email": user.email, "password": password})
@@ -93,7 +93,7 @@ async def test_delegation_cannot_expand_scopes():
     uid = uuid4()
     token = create_access_token(uid, audience=settings.MCP_TOKEN_AUDIENCE, scopes={"cart:read"})
     db = AsyncMock()
-    db.get.return_value = SimpleNamespace(id=uid)
+    db.get.return_value = SimpleNamespace(id=uid, is_active=True)
     with pytest.raises(auth.HTTPException) as error:
         await auth.exchange_mcp_token(token, ["profile:read"], mcp_settings.MCP_SERVICE_SECRET, db)
     assert error.value.status_code == 403

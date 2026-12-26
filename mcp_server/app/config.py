@@ -1,8 +1,10 @@
-from dotenv import load_dotenv,find_dotenv
 from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
 
-load_dotenv( find_dotenv(usecwd=True),override=False)
+load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
 
 class Settings(BaseSettings):

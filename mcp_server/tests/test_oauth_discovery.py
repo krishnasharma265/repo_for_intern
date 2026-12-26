@@ -1,4 +1,5 @@
 import asyncio
+from urllib.parse import urljoin
 
 import httpx
 
@@ -78,9 +79,8 @@ async def main():
 
         assert challenge.lower().startswith("bearer")
 
-        metadata_url = (
-            "http://localhost:8001"
-            "/.well-known/oauth-protected-resource/mcp"
+        metadata_url = urljoin(
+            settings.OAUTH_RESOURCE_URL, "/.well-known/oauth-protected-resource/mcp"
         )
 
         assert f'resource_metadata="{metadata_url}"' in challenge

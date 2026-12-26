@@ -61,8 +61,6 @@ mcp = MCPServer(
 
     auth=build_auth_settings(),
 
-    transport_security=transport_security
-
 )
 
 
@@ -175,7 +173,8 @@ async def main() -> None:
 
         await mcp.run_streamable_http_async(
             host=settings.MCP_HOST,
-            port=settings.MCP_PORT
+            port=settings.MCP_PORT,
+            transport_security=transport_security,
         )
 
     finally:

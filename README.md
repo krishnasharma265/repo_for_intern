@@ -49,3 +49,9 @@ Run each process from the root in a separate activated terminal. The Commerce li
 ```
 
 Both FastAPI services expose `/docs` and `/openapi.json`. Commerce `GET /health` queries the database. Genie `GET /health` reports process health only. Run the mocked suite with `(cd mcp_server && python -m pytest -q tests/test_auth_flow.py)`. The other probes require separate review before live use.
+
+### Claude MCP connectivity
+
+Keep the ngrok tunnel pointed at port 8001 and the Cloudflare tunnel at port 8003. Set the exact public Cloudflare HTTPS issuer, including the trailing slash, as `OAUTH_ISSUER` in both the root `.env` and `oauth_server/.env`. Set the public ngrok HTTPS URL ending in `/mcp` as root `OAUTH_RESOURCE_URL` and OAuth server `MCP_RESOURCE_URL`. Keep root `MCP_SERVER_URL` on loopback for Genie and `OAUTH_SERVER_URL` on loopback for internal verification. The internal service keys must match.
+
+Start OAuth with `(cd oauth_server && npm run dev)` alongside the services above. After tunnel URLs change, update both files and restart OAuth, Commerce and MCP. Existing shell variables take precedence for MCP and OAuth. Run `(cd mcp_server && python -m tests.test_oauth_discovery)` in the activated environment to check public discovery and rejection of invalid credentials. Connect Claude to the public MCP resource URL and authorize again if the issuer or resource changed.
