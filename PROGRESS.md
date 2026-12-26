@@ -1,3 +1,26 @@
+# Phase 6.11 · Order tracking and history
+
+**Complete. READY WITH LIMITATIONS for Phase 6.12 UI Refinement, pending approval.**
+
+Protected history and detail routes now connect checkout receipts and uncertain placement recovery to Commerce. The browser shows persisted items, totals, delivery details and timestamped status changes. Visible active details poll sequentially. Terminal orders stop polling. No cancellation endpoint exists.
+
+Isolated live testing verified the complete simulator cycle, two-account isolation, Groq order reads, lost placement response recovery and interrupted tracking. See [verification](docs/frontend/TESTING.md#phase-611-verification). The historical double constraint drop remains a deployment blocker. No changes to backend services, migrations or existing databases.
+
+# Phase 6.10 · Secure checkout integration
+
+**Complete. READY WITH LIMITATIONS for Phase 6.11 Order Tracking and Order History, pending approval.**
+
+The [checkout UI](genie-web/README.md#secure-checkout) supports manual and Genie-prepared review. The browser obtains a current Commerce preview, requires direct human approval and validates the confirmation before submitting a simulated order. See [state transitions and recovery](docs/frontend/INTEGRATION.md#phase-610-checkout-implementation) and [remaining limitations](docs/FRONTEND_INTEGRATION_GAPS.md#phase-610-checkout-boundaries). No backend, MCP, Genie or migration code changed. No real payment or real order was made.
+
+## Verification
+
+- Typecheck, lint, 173 Vitest tests, 40 Chromium tests, production build, formatting and Git whitespace checks passed. Eight Python tests passed with no skips using the [isolated security procedure](docs/frontend/TESTING.md#phase-610-verification). Total 221. The known historical duplicate spice constraint removal reproduced during fresh migration. Only a new private PostgreSQL 18 database used the documented bootstrap through f37c9927a481.
+- Live Groq invoked preview_checkout through MCP. The browser received checkout.prepared and displayed a Commerce-verified review with no order or confirmation submitted before approval. Manual and Genie-driven ₹180 examples persisted as PLACED and reconciled to empty carts. Read-back verified the order details. All live data used disposable synthetic customers and local services.
+- Exactly ₹2,000 required no additional consent. ₹2,180 required it and the backend rejected a ₹2,160 approval without it. With both acknowledgments the latter persisted successfully. Confirmation lifetime measured 300 seconds. Previews have no server expiry. A changed cart invalidated the browser review and stale confirmation, leaving zero orders in that test.
+- The isolated security suite covered missing, wrong, pending, expired, foreign and stale confirmations, amount and hash mismatches, consent, owner-only detail and status, single consumption and identical concurrent placement responses. Unauthenticated placement returned 401. Deterministic tool calls established the Genie restriction on confirmation and placement.
+- With deterministic network loss after a real simulated commit, detail matching recovered the order without repeating either POST. With loss before delivery, the cart was unchanged and another deliberate review reused the same confirmation. Exactly one order persisted. No automatic write retries occurred.
+- Inspected seven Git-ignored fixture screenshots in genie-web/artifacts/phase-6.10/ covering manual.png, genie.png, high.png, expired.png, invalidated.png, success.png and mobile.png. Browser coverage included 1440, 900, 390 and 320 pixel widths, focus restoration, approval gating and profile completion.
+
 # Phase 6.9 · Live cart integration
 
 **Complete. READY WITH LIMITATIONS for Phase 6.10 Checkout Integration, pending approval.**

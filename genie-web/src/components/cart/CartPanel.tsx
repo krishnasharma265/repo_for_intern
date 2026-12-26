@@ -1,3 +1,5 @@
+import { useCheckout, canReview } from "@/stores/checkout";
+import { useAuth } from "@/stores/auth";
 import { ShoppingBag, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { blocked, useCart } from "@/stores/cart";
@@ -12,6 +14,10 @@ export function CartPanel({
   browse?: () => void;
 }) {
   const state = useCart();
+  const checkout = useCheckout();
+  const unresolved = ["unknown", "checking"].includes(checkout.phase);
+  const session = useAuth();
+
   const { cart, sync, message, pending, refresh, mutate } = state;
   const [confirm, setConfirm] = useState<number>();
   const busy = blocked(state);
@@ -119,6 +125,14 @@ export function CartPanel({
             </>
           ))}
       </div>
+      {unresolved && (
+        <button
+          className="primary-action m-4"
+          onClick={() => void checkout.start()}
+        >
+          Check unresolved order
+        </button>
+      )}
       {cart && cart.items.length > 0 && (
         <footer className="border-t border-border px-5 py-4">
           <div className="flex flex-wrap justify-between gap-2 font-semibold">
@@ -133,9 +147,18 @@ export function CartPanel({
               Above your profile budget
             </p>
           )}
-          <p className="text-xs mt-2 text-secondary">
-            Checkout isn’t available yet.
-          </p>
+          {!unresolved && (
+            <>
+              <button
+                className="primary-action mt-3 w-full disabled:opacity-50"
+                disabled={!canReview()}
+                onClick={() => void checkout.start()}
+              >
+                Proceed to Checkout
+              </button>
+              {!session.session?.mcp && <p>Reconnect Genie to continue.</p>}
+            </>
+          )}
         </footer>
       )}
     </aside>

@@ -1,0 +1,94 @@
+.workspace-page > .orders-view {
+  margin: 0 auto;
+  width: min(100%, 860px);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  container-type: inline-size;
+}
+.orders-view h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 12px 0;
+}
+.orders-view h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.order-row,
+.order-columns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.order-columns {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width:590px) {
+  .order-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.order-box {
+  background: white;
+  border: 1px solid var(--color-border);
+  padding: 18px;
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.order-steps {
+  margin-top: 20px;
+}
+.order-steps li {
+  display: flex;
+  gap: 12px;
+  position: relative;
+  align-items: start;
+}
+.order-steps li:not(:last-child) {
+  padding-bottom: 20px;
+}
+.order-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 34px;
+  left: 16px;
+  height: calc(100% - 34px);
+  border-left: 2px solid var(--color-border);
+}
+.step-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4f4f5;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.order-steps [aria-current] .step-icon {
+  background: #ffedd5;
+  color: var(--color-primary-edge);
+}
+.order-steps time,
+.order-steps small,
+.future {
+  color: #52525b;
+}
+.order-steps time,
+.order-steps small {
+  font-size: 12px;
+}

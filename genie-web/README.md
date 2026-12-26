@@ -1,6 +1,6 @@
 # Twiggy · Genie web
 
-Phase 6.3 adds registration, dual-token sign-in, protected routes, local logout and delivery profile management. The login page renders offline. Authentication requires Commerce and its PostgreSQL schema, including conversation tables. Phase 6.4 adds the authenticated workspace. Phase 6.5 enables live streaming in the current conversation. Phase 6.6 adds conversation history, continuation, rename and deletion. Order routes remain pending.
+Phase 6.3 adds registration, dual-token sign-in, protected routes, local logout and delivery profile management. The login page renders offline. Authentication requires Commerce and its PostgreSQL schema, including conversation tables. Phase 6.4 adds the authenticated workspace. Phase 6.5 enables live streaming in the current conversation. Phase 6.6 adds conversation history, continuation, rename and deletion.
 
 ## Local development
 
@@ -65,7 +65,7 @@ docker compose up -d postgres
 - `src/api/sse.ts` decodes split UTF-8, LF or CRLF lines, comments and multiline JSON with a 1,048,576 UTF-16 unit frame limit. Incoming bytes including heartbeats reset a 75-second idle watchdog. Unknown named events are ignored. Missing names, malformed known payloads, inconsistent IDs and early EOF interrupt the turn.
 - `src/types/events.ts` validates the [15 event payloads](../docs/STREAMING_EVENTS.md). `src/stores/chat.ts` scopes one active request to its account generation, tracks tools by call ID, clears intermediate tool rounds and replaces deltas with final text. The UI exposes per-call activity and cart or checkout notices. Raw event errors, tool results and reasoning stay out of the transcript.
 - `response.completed` finishes text. `memory.saved` acknowledges storage. Wait for `agent.completed` to settle the turn and check memory_saved even on success. Stop, navigation and expiry interrupt the reader. Earlier operations may still have taken effect. Verify the cart before repeating any change. There is no automatic resend. Reconnect with the same account to keep the draft. Logout clears the entire chat.
-- New chat opens a local workspace without a session ID. Reloading requires login and restores the requested saved conversation. Checkout and order placement remain unavailable.
+- New chat opens a local workspace without a session ID. Reloading requires login and restores the requested saved conversation. Simulated checkout is available through the cart.
 
 Run `npx playwright test --grep @stream` here to regenerate `artifacts/phase-6.5/{conversation,streaming,completed,mobile}.png` with controlled browser streams. The [live integration record](../PROGRESS.md) covers separate Groq and MCP runs. The regular test suite requires no provider account.
 
@@ -123,6 +123,20 @@ See the [integration notes](../docs/frontend/INTEGRATION.md#phase-68-catalog-rea
 
 Use Add from Browse food, a menu or a dish detail. The cart panel and drawer show the latest confirmed Commerce quantities, INR unit prices, lines and subtotal. Increase and decrease set an absolute quantity between 1 and 99. Remove deletes a line. Clear cart asks for confirmation. Switching restaurants requires a separate explicit clear followed by a new add.
 
-The memory-only Zustand store in src/stores/cart.ts receives authenticated reads and writes from src/api/cart.ts and validated events from the active chat dispatcher. Manual edits pause during Genie turns. Refresh cart checks external changes. If a response is interrupted, check the last confirmed snapshot and refresh before repeating the request. Checkout remains pending for Phase 6.10.
+The memory-only Zustand store in src/stores/cart.ts receives authenticated reads and writes from src/api/cart.ts and validated events from the active chat dispatcher. Manual edits pause during Genie turns. Refresh cart checks external changes. If a response is interrupted, check the last confirmed snapshot and refresh before repeating the request. See the secure checkout workflow below.
 
 See the [synchronization contract](../docs/frontend/INTEGRATION.md#phase-69-live-cart) and [live verification](../PROGRESS.md). Run `npm run test:run -- cart` and `npm run test:e2e -- --grep @cart` for focused regressions. Browser fixtures capture seven views under `artifacts/phase-6.9/`. The [MCP schema](../docs/MCP_TOOLS.md) uses veg, egg and nonveg for dish and menu filtering.
+
+## Secure checkout
+
+Use **Proceed to Checkout** on a synchronized cart or ask Genie to prepare checkout. The review opens with current Commerce data. Complete the delivery profile if prompted. Check the items, address and final amount. Select the approval checkbox and any required high-value acknowledgment, then choose **Confirm & Place Order**. This creates a simulated order without collecting payment. The receipt includes the order reference, items, delivery information, status, supplied ETA and total.
+
+A preview has no countdown. A confirmed approval currently expires in five minutes. A changed cart or delivery profile requires a new review. For uncertain placement, use **Check order status** before leaving the tab. The app checks recent order details. If still eligible, **Review original approval** permits deliberate recovery with the same confirmation. Never start another purchase to resolve a missing response. Reload and logout clear this recovery context.
+
+See the [integration details](../docs/frontend/INTEGRATION.md#phase-610-checkout-implementation), [verification instructions](../docs/frontend/TESTING.md#phase-610-verification) and [known limits](../docs/FRONTEND_INTEGRATION_GAPS.md#phase-610-checkout-boundaries).
+
+## Phase 6.11 · Orders
+
+Open Orders to browse your newest orders in groups of 20. Track Order opens a receipt with delivery details and a simulator timeline. View Orders also works from an uncertain checkout. Check order status in checkout verifies the original confirmation while that session remains available. An empty page cannot rule out a purchase.
+
+Active details refresh every five seconds after a successful read while visible. Delivery and cancellation end polling. The estimate comes from Commerce and stays fixed. Cancellation and live courier location are unavailable. See [order integration](../docs/frontend/INTEGRATION.md#orders) and [browser checks](../docs/frontend/TESTING.md#phase-611-verification).

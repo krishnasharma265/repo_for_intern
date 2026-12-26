@@ -14,7 +14,7 @@ function object(input: unknown): input is Record<string, unknown> {
   return !!input && typeof input === "object" && !Array.isArray(input);
 }
 // Project only declared fields. Infer the wire types from the same checks.
-function shape<T extends Record<string, Decoder<unknown>>>(fields: T) {
+export function shape<T extends Record<string, Decoder<unknown>>>(fields: T) {
   return (input: unknown) => {
     if (!object(input)) return invalid();
     const parsed: Record<string, unknown> = {};
@@ -23,21 +23,21 @@ function shape<T extends Record<string, Decoder<unknown>>>(fields: T) {
     return parsed as { [K in keyof T]: ReturnType<T[K]> };
   };
 }
-function text(x: unknown) {
+export function text(x: unknown) {
   return typeof x === "string" ? x : invalid();
 }
-function bool(x: unknown) {
+export function bool(x: unknown) {
   return typeof x === "boolean" ? x : invalid();
 }
-function count(x: unknown) {
+export function count(x: unknown) {
   return typeof x === "number" && Number.isSafeInteger(x) && x >= 0
     ? x
     : invalid();
 }
-function positive(x: unknown) {
+export function positive(x: unknown) {
   return count(x) || invalid();
 }
-function uuid(x: unknown) {
+export function uuid(x: unknown) {
   return /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(text(x))
     ? text(x)
     : invalid();
@@ -45,7 +45,7 @@ function uuid(x: unknown) {
 function money(x: unknown) {
   return /^-?\d+(?:\.\d+)?$/.test(text(x)) ? text(x) : invalid();
 }
-function list<T>(decode: Decoder<T>) {
+export function list<T>(decode: Decoder<T>) {
   return (x: unknown): T[] => (Array.isArray(x) ? x.map(decode) : invalid());
 }
 const item = {
@@ -116,7 +116,10 @@ const schemas = {
     cart_version: positive,
     restaurant_id: text,
     items: list(shape(item)),
-    total_amount: (x) => (Number(money(x)) > 0 ? money(x) : invalid()),
+    total_amount: (x) =>
+      !money(x).startsWith("-") && /[1-9]/.test(money(x))
+        ? money(x)
+        : invalid(),
     snapshot_hash: (x) =>
       /^[a-f0-9]{64}$/.test(text(x)) ? text(x) : invalid(),
     delivery_address: text,

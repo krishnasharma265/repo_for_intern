@@ -1,3 +1,5 @@
+import { Orders } from "@/pages/Orders";
+import { OrderDetail } from "@/pages/OrderDetail";
 import { useChat } from "@/stores/chat";
 import { AppShell } from "@/components/layout/AppShell";
 import { Chat } from "@/pages/Chat";
@@ -19,21 +21,11 @@ import { useAuth } from "@/stores/auth";
 import { destination } from "./routes/destination";
 import { ProtectedRoute } from "@/routes/ProtectedRoute";
 
-function Notice({
-  title,
-  pending = false,
-}: {
-  title: string;
-  pending?: boolean;
-}) {
+function Notice({ title }: { title: string }) {
   return (
     <section className="text-center">
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-3 mb-6 text-secondary">
-        {pending
-          ? "This page is planned for a later phase."
-          : "We couldn’t find that page."}
-      </p>
+      <p className="mt-3 mb-6 text-secondary">We couldn’t find that page.</p>
       <Link className="primary-action" to="/">
         <ArrowLeft size={18} aria-hidden />
         Back to Genie
@@ -134,11 +126,8 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/chat/:conversationId" element={<Home />} />
-          <Route path="/orders" element={<Notice title="Orders" pending />} />
-          <Route
-            path="/orders/:orderId"
-            element={<Notice title="Order details" pending />}
-          />
+          <Route path="/orders" element={<Orders />} />
+          <Route path="/orders/:orderId" element={<OrderDetail />} />
         </Route>
       </Route>
       <Route

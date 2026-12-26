@@ -1,3 +1,4 @@
+import { CheckoutDialog } from "@/components/checkout/CheckoutDialog";
 import { useCart } from "@/stores/cart";
 import { useCartSync } from "@/hooks/useCartSync";
 import { Browse } from "@/components/restaurants/Browse";
@@ -89,13 +90,19 @@ export function AppShell() {
       chat.stop();
   }, [location.pathname]);
   useLayoutEffect(() => () => useChat.getState().stop(), []);
-  const [catalogKey, setCatalogKey] = useState<string>();
+  const [catalog, setCatalog] = useState<{ key: string; open: boolean }>();
+  const showCatalog = (open: boolean) =>
+    setCatalog({ key: location.key, open });
   const browseButton = useRef<HTMLButtonElement>(null);
   const chatRoute =
     location.pathname === "/" || location.pathname.startsWith("/chat/");
-  const browsing = chatRoute && catalogKey === location.key;
+  const browsing =
+    chatRoute &&
+    (catalog?.key === location.key
+      ? catalog.open
+      : location.state?.browse === true);
   function closeBrowse() {
-    setCatalogKey(undefined);
+    showCatalog(false);
     browseButton.current?.focus();
   }
   const [size, setSize] = useState(viewport);
@@ -142,7 +149,7 @@ export function AppShell() {
     chatRoute && !expired
       ? () => {
           setDrawer(null);
-          setCatalogKey(location.key);
+          showCatalog(true);
         }
       : undefined;
   const revision = useChat((s) => s.revision);
@@ -212,9 +219,7 @@ export function AppShell() {
               className="browse-toggle"
               aria-label="Browse food"
               aria-pressed={browsing}
-              onClick={() =>
-                browsing ? closeBrowse() : setCatalogKey(location.key)
-              }
+              onClick={() => (browsing ? closeBrowse() : showCatalog(true))}
             >
               <Utensils size={19} />
               <span>Browse food</span>
@@ -290,6 +295,14 @@ export function AppShell() {
           <CartPanel drawer browse={browseFood} />
         </Drawer>
       )}
+      <CheckoutDialog
+        profile={close}
+        leave={(browse) => {
+          close();
+          if (!chatRoute) navigate("/", { state: { browse } });
+          showCatalog(browse);
+        }}
+      />
     </div>
   );
 }

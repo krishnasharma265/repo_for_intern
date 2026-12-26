@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test:commerce": "tsx tests/commerce-auth.ts"
+    "test:commerce": "tsx tests/commerce-auth.ts",
+    "migrate": "tsx src/database/migrate.ts"
   },
   "keywords": [],
   "author": "",
@@ -20,12 +21,14 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "mcp-oauth-server": "file:vendor/mcp-oauth-server-1.1.0.tgz",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   },

@@ -1,3 +1,4 @@
+import { useCheckout } from "./checkout";
 import { useCart } from "@/stores/cart";
 import { recordTool, settleTools, type Executions } from "./tools";
 import { canonicalName, type ToolName } from "@/config/toolLabels";
@@ -122,7 +123,7 @@ function dispatch(turn: Turn, e: GenieEvent): Turn {
       break;
     case "checkout.prepared":
       commerce({ type: e.type, cartVersion: e.data.cart_version });
-      notice("Checkout preview received. Checkout is unavailable here.");
+      notice("Checkout preview received. Review and approve in checkout.");
       break;
     case "checkout.error":
       commerce({ type: e.type });
@@ -219,6 +220,7 @@ export const useChat = create<Chat>((set, get) => {
       if (
         active ||
         useCart.getState().pending ||
+        useCart.getState().checkout ||
         get().historyStatus === "loading" ||
         get().historyStatus === "missing" ||
         get().historyStatus === "failed" ||
@@ -257,6 +259,7 @@ export const useChat = create<Chat>((set, get) => {
             useCart.getState().event(e);
             if (e.type === "agent.completed")
               useCart.getState().end(e.data.status !== "completed");
+            useCheckout.getState().event(e);
             replace(
               turn,
               e.type === "agent.completed" ? undefined : id,

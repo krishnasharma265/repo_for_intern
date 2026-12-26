@@ -11,7 +11,7 @@ type Props = {
 };
 export function Composer({ input, draft, onChange, onSend, onStop }: Props) {
   const length = Array.from(draft).length;
-  const pending = useCart((s) => s.pending);
+  const pending = useCart((s) => s.pending || s.checkout);
   const valid = !pending && !!draft.trim() && length <= 4000;
   useLayoutEffect(() => {
     const element = input.current!;

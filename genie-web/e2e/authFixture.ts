@@ -41,6 +41,10 @@ export async function intercept(
           },
         });
       }
+      if (path === "/orders")
+        return route.fulfill({
+          json: { total: 0, orders: [], offset: 0, limit: 20 },
+        });
       if (path === "/cart")
         return route.fulfill({
           json: {

@@ -52,7 +52,7 @@ it.each([
   open(path);
   expect(screen.getByRole("heading", { name: title })).toBeVisible();
   if (path.startsWith("/orders"))
-    expect(screen.getByText(/planned for a later phase/)).toBeVisible();
+    expect(screen.queryByText(/planned for a later phase/)).toBeNull();
 });
 it("restores the intended route, then signs out", async () => {
   mockLogin();

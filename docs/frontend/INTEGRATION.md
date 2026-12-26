@@ -189,4 +189,37 @@ The app shell loads once per account, refreshes on window focus, profile save an
 
 The chat dispatcher forwards the existing stream to the cart store. A valid cart.updated from get_cart or any of the four cart writes can update the panel before the reply ends. No text or tool status supplies quantities. A refresh hint, inconsistent snapshot or missing write outcome triggers a read. Overlapping hints coalesce into one active read and at most one queued read. Direct edits serialize and pause during Genie execution. Pending manual writes block starting a Genie turn.
 
-Stop, conversation departure during a turn, lost responses and execution failure can leave changes in flight. Keep the previous snapshot, mark uncertainty, read immediately and schedule a final check after 1.5 seconds. A failed read offers retry. No write is replayed. Later external changes need another read. The reviewGeneration counter invalidates future checkout state before direct edits, at mutation tool starts, on invalidation or preview failure, on uncertainty and on snapshot changes. Existing checkout.prepared notices remain informational. No order or approval action is available.
+Stop, conversation departure during a turn, lost responses and execution failure can leave changes in flight. Keep the previous snapshot, mark uncertainty, read immediately and schedule a final check after 1.5 seconds. A failed read offers retry. No write is replayed. Later external changes need another read. The reviewGeneration counter invalidates future checkout state before direct edits, at mutation tool starts, on invalidation or preview failure, on uncertainty and on snapshot changes. Phase 6.10 adds the explicit review flow described below.
+
+## Phase 6.10 checkout implementation
+
+The checkout store lives for one authenticated account. Manual entry uses Proceed to Checkout on a synchronized nonempty cart. The existing stream dispatcher accepts a matching checkout.prepared as a review hint. The completed active turn can open the review after Commerce revalidation. It cannot supply consent. checkout.error, checkout.invalidated, profile edits, MCP expiry and changes to the cart review generation revoke pre-placement approval. Profile completion returns to a fresh preview. Acknowledgments start unchecked each time.
+
+| Operation | Scope | Contract |
+|---|---|---|
+| GET /cart/checkout | checkout:prepare | Snapshot hash, cart ID and version, restaurant ID, current lines, address, subtotal, total_amount, budget and extra-consent flags. No expiry timestamp. |
+| POST /cart/confirm | orders:create | Send cart_version, snapshot_hash, exact approved_amount, confirmed and extra_confirmation. Check confirmed status, matching cart and total, UUID and expires_at. |
+| POST /orders | orders:create | Body contains only confirmation_id. Validate owner, confirmation, restaurant, delivery address, lines and total against the approved review. |
+| GET /orders and GET /orders/{order_id} | orders:read | Inspect the latest 20 summaries, then retrieve matching restaurant and amount candidates. Require an exact confirmation match in detail. |
+
+The confirmation service currently issues a 300-second window from confirmation. Only server timestamps drive advisory countdowns. A preview has no independent TTL. An expired confirmation requires fresh review. Totals strictly above ₹2,000 require a second action according to the server flag. The API supplies no fee, tax, discount or payment breakdown. The delivery city comes from the current profile during review. Commerce binds delivery coordinates and address into its snapshot.
+
+Normal states are idle, loading, review, confirming, confirmed, placing and success. Failed, invalidated and expired reviews discard consent. Checking and unknown states protect unresolved placements. Only the explicit approval control starts writes. Manual cart writes and new Genie turns are locked during submission. Confirmation alone can change authorized_budget to the subtotal. A GET showing only that authorization change preserves the original recovery context. A successful receipt survives cart clearing and triggers an authoritative cart read.
+
+An ambiguous placement initiates reads only. If no match is visible, keep the unresolved order in memory and block new confirmations. Check order status repeats reads. During the approval window the user can choose Review original approval if the cart remains unchanged. Commerce must return an identical snapshot. All required checkboxes and an explicit Retry original placement are required again. This path reuses exactly the same confirmation and cannot issue a second confirmation. A failed recovery, invalidation or expiry leaves read-only checks. A missing confirmation response never starts placement. Placement never retries automatically. No payment is collected.
+
+## Phase 6.11 order contracts and lifecycle
+
+The same-origin Commerce proxy uses the signed-in customer's Commerce token with `orders:read`. Missing or insufficient authorization returns 401 or 403. Unknown and foreign IDs share a 404. Invalid UUIDs and malformed query parameters can return 422.
+
+| Commerce GET | Verified response and UI use |
+| --- | --- |
+| `/orders` | Optional status, limit 1–100 (default 20), offset ≥0. Returns orders, total, limit and offset. Summaries include id, restaurant_id, status, total_amount and created_at, newest creation first with descending ID tie-break. |
+| `/orders/{order_id}` | Check owner and requested ID before projecting the receipt. Display stored dish names, quantities, unit prices, subtotals, total and delivery address and city. Keep decimal strings. Exclude user_id and confirmation_id from the view. |
+| `/orders/{order_id}/status` | Verify order_id and status. History includes status, nullable message and created_at ordered by creation then ID ascending. Show only server timestamps. Expected steps have no invented times. |
+
+Account and route changes discard local state and abort outstanding work. History loads on demand, deduplicates IDs and resolves current restaurant names from the catalog with an ID fallback. The list has no historical restaurant name or item summary. Refresh from the first page to pick up new orders. Details read status once even for a terminal order. The polling rules above apply to active details. Reject regressing or inconsistent snapshots. Manual refresh can recover after an invalid response.
+
+Commerce stores the longest preparation time plus 20 minutes at placement. Only active orders with a positive estimate display it. There is no countdown. The simulator checks every five seconds, locking up to 100 eligible rows with SKIP LOCKED. From PLACED, elapsed thresholds are 10 seconds for ACCEPTED, 25 for PREPARING, 60 for OUT_FOR_DELIVERY and 120 for DELIVERED. A delayed worker can record several transitions together. Reads never advance status. CANCELLED is terminal and outside the simulator sequence.
+
+Track Order and View Orders follow successful placement. History also remains accessible during unresolved checkout. Only exact confirmation correlation in the latest 20 summaries and candidate details can resolve recovery automatically. Returning to checkout allows another read. Reload, logout or Commerce expiry discards that context. MCP expiry alone leaves Commerce reads available. Genie retains get_orders, get_order and get_order_status. Assistant text cannot confirm placement or change tracking.

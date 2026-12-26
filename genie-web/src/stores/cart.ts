@@ -5,6 +5,7 @@ import { parseCart, type Cart, type Mutation, type Sync } from "@/types/cart";
 import type { GenieEvent } from "@/types/events";
 
 type State = {
+  checkout: boolean;
   cart?: Cart;
   sync: Sync;
   pending?: Mutation;
@@ -23,6 +24,7 @@ type Actions = {
   reset: () => void;
 };
 const initial: State = {
+  checkout: false,
   cart: undefined,
   sync: "idle",
   pending: undefined,
@@ -39,6 +41,7 @@ const writes = new Set([
   "clear_cart",
 ]);
 export function blocked(s: State) {
+  if (s.checkout) return "Checkout in progress.";
   if (s.pending) return "Updating cart…";
   if (s.genie) return "Cart edits pause while Genie responds.";
   if (s.uncertain)
@@ -69,7 +72,13 @@ export const useCart = create<State & Actions>((set, get) => {
       ) {
         return JSON.stringify(previous) === JSON.stringify(cart);
       }
-      if (JSON.stringify(previous) !== JSON.stringify(cart)) invalidate();
+      // Confirmation itself authorizes the subtotal without editing the cart.
+      // A GET after an ambiguous POST can observe that single metadata change.
+      const comparable =
+        source === "read" && cart.authorized_budget === cart.subtotal
+          ? { ...previous, authorized_budget: cart.authorized_budget }
+          : previous;
+      if (JSON.stringify(comparable) !== JSON.stringify(cart)) invalidate();
     }
     if (source === "event") {
       queued = false;
@@ -85,7 +94,8 @@ export const useCart = create<State & Actions>((set, get) => {
     return true;
   }
   async function refresh() {
-    if (!useAuth.getState().session || get().pending || read) return;
+    if (!useAuth.getState().session || get().checkout || get().pending || read)
+      return;
     const active = new AbortController();
     read = active;
     const generation = useAuth.getState().generation;

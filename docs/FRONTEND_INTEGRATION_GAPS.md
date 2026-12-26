@@ -49,3 +49,17 @@ In mcp_server/app/tools/dish_tools.py, search_dishes and get_restaurant_menu pre
 The MCP dish search and menu corrections are active. The existing Genie adapter retains both the dietary enum and descriptions. A live Groq search generated city Pune, veg_type veg and max_price 300. Both MCP and direct Commerce found two records in the isolated three-dish catalog. A language model may still misunderstand requests, omit tool calls or supply invalid arguments. One initial follow-up lacked a cart event. A separate live session executed get_cart and update_cart_item successfully.
 
 The browser observes its active Genie stream and explicit Commerce reads. There is no cross-client push feed, cancellation receipt, conditional cart write or atomic restaurant replacement. A late commit can occur after the bounded follow-up read. Use Refresh cart before repeating a change. Commerce supplies restaurant_id without a display name and a subtotal without delivery fees or a final order total. The direct clear action requires confirmation. Independent server enforcement of intent for Genie clear_cart remains a separate approval decision.
+
+## Phase 6.10 checkout boundaries
+
+- The preview has no expires_at. The five-minute period starts with confirmation. Confirmation expiry can be shown during placement or recovery. The backend remains authoritative after lock waits.
+- The cart and preview identify the restaurant by ID. Checkout displays this reference, supplied dish names and decimal totals. There is no payment processor or verified paid state.
+- No lookup by confirmation exists. Read-only recovery examines the latest 20 owner summaries and candidate details. Missing or unavailable results cannot prove failure. The original confirmation can resolve to an existing order under server idempotency. A reload, logout or Commerce expiry removes the browser’s correlation context. Inspect existing orders through an authorized channel before repeating an uncertain purchase. Phase 6.11 provides history and tracking for manual inspection.
+- Existing fresh-database Alembic revisions attempt to remove ck_dish_spice_level twice. The disposable test used the documented isolated bootstrap. No production or development schema was changed. Deployment requires the confirmed enum revision f37c9927a481.
+
+## Phase 6.11 order verification and remaining risks
+
+- **Deployment blocker** — historical revisions 87bc6c7d3e41 and d8838e4353e1 both drop ck_dish_spice_level. A clean Alembic upgrade still fails. The isolated regression bootstrap restores the constraint temporarily after bb02b2b019af to reach f37c9927a481. This does not establish deployability. Resolve migration history separately and verify a clean upgrade before deployment.
+- Commerce exposes no cancellation route and MCP registers no cancellation tool. CANCELLED is displayable. The simulator cannot produce it. No refunds, payment processing, GPS or live courier data are available.
+- The simulator module defines update_order_status twice. The later definition wins and separates catch-up timestamps by microseconds. The live cycle recorded each milestone once. Separate status and history reads may straddle a transition. Invalid snapshots leave the last known UI intact.
+- Catalog names may change. Offset pagination can shift during new placements. Refresh history to resynchronize. There is still no direct confirmation lookup. Live recovery verified one placement after a dropped response, with no replay.
