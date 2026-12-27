@@ -1,10 +1,15 @@
 from dotenv import load_dotenv
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 load_dotenv(override=False)
 
 
 class GenieSettings(BaseSettings):
+
+    model_config = SettingsConfigDict(
+        extra="ignore",
+        case_sensitive=True
+    )
 
     # Application
     GENIE_APP_NAME: str = "Genie"
