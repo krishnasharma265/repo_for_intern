@@ -1,11 +1,27 @@
+import logging
 from contextlib import asynccontextmanager
 
-import httpx
-
+import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from config import settings
+
+
+logger = logging.getLogger(__name__)
+
+
+async def _log_http_failure(response: httpx2.Response) -> None:
+    if response.is_error:
+        request = response.request
+        logger.warning(
+            "MCP %s host=%s authorization_present=%s protocol=%s status=%d",
+            request.method,
+            request.url.host,
+            "Authorization" in request.headers,
+            request.headers.get("MCP-Protocol-Version", "unnegotiated"),
+            response.status_code,
+        )
 
 
 @asynccontextmanager
@@ -20,7 +36,8 @@ async def get_mcp_session(access_token: str):
         "Authorization": f"Bearer {access_token}"
     }
 
-    async with httpx.AsyncClient(
+    async with httpx2.AsyncClient(
+        event_hooks={"response": [_log_http_failure]},
         headers=headers,
         timeout=60.0
     ) as http_client:

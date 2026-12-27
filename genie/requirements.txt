@@ -4,6 +4,7 @@ pydantic>=2,<3
 pydantic-settings
 python-dotenv
 httpx
+httpx2==2.18.1
 openai
 groq
 jsonschema>=4,<5

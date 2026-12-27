@@ -146,3 +146,46 @@ async def test_genie_dispatches_cart_with_existing_token(monkeypatch):
     assert state.status == "completed"
     assert state.tool_executions[0].success
     session.call_tool.assert_awaited_once_with(name="get_cart", arguments={})
+
+
+@pytest.mark.asyncio
+async def test_genie_mcp_transport(monkeypatch, caplog):
+    from functools import partial
+
+    import httpx2
+    from agent import engine
+    from app.server import app
+    from app.tools import profile_tools, restaurant_tools
+    from mcp_client import client
+
+    # Exercise real MCP authentication and JSON-RPC, isolating Commerce and the LLM.
+    key = secrets.token_hex(32)
+    for config in (settings, mcp_settings):
+        monkeypatch.setattr(config, "JWT_SECRET_KEY", key)
+    monkeypatch.setattr(client.settings, "MCP_SERVER_URL", "http://localhost/mcp")
+    factory = partial(httpx2.AsyncClient, transport=httpx2.ASGITransport(app=app))
+    monkeypatch.setattr(client, "httpx2", SimpleNamespace(AsyncClient=factory))
+    profile = AsyncMock(return_value={
+        "city": "Mumbai", "delivery_city_supported": True, "diet": "veg",
+        "budget": "200", "allergens": [],
+    })
+    monkeypatch.setattr(profile_tools, "commerce_get", profile)
+    monkeypatch.setattr(restaurant_tools, "commerce_get", AsyncMock(return_value={
+        "total": 0, "limit": 10, "offset": 0, "restaurants": [],
+    }))
+    uid = uuid4()
+    token = create_access_token(uid, audience=settings.MCP_TOKEN_AUDIENCE)
+    async with app.router.lifespan_context(app):
+        async with client.get_mcp_session(token) as session:
+            tools = await engine.get_llm_tools(session)
+            assert "search_restaurants" in {tool["function"]["name"] for tool in tools}
+            assert "Mumbai" in await engine.food_preferences(session)
+            result = await session.call_tool("search_restaurants", arguments={"city": "Mumbai"})
+            assert not result.is_error
+
+        wrong = create_access_token(uid)
+        state = await engine.run_agent("private test input", wrong)
+        assert state.status == "failed" and state.error == "Agent execution failed"
+        assert state.execution_id in caplog.text and "status=401" in caplog.text
+        assert "MCPError" in caplog.text and "initialize" in caplog.text
+        assert all(value not in caplog.text for value in (token, wrong, "private test input"))

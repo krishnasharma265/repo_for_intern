@@ -10,6 +10,12 @@ Open the web app, sign in, complete a delivery profile and start a conversation.
 4. Cart changes invalidate old checkout reviews. A definitive rejection stops the batch. Authentication failures, temporary failures and uncertain writes get separate handling. On an uncertain mutation the [cart handler](../genie/agent/cart.py) reads the cart once. The current quantity can help the customer decide what to do next. A matching quantity alone cannot establish which request committed.
 5. On a completed turn, Commerce validates the message sequence and expected last message ID before storing it. A failed or exhausted turn does not become saved history. A completed response can still fail to save. Check the final memory_saved field.
 
+## MCP diagnostics
+
+Genie creates a separate httpx2 client per turn for MCP SDK 2.4.1. Commerce sessions still use httpx. The SDK merges MCP headers into client defaults and negotiates the protocol during initialization. A 401 with authorization_present=True means the request carried a header. Check token freshness, MCP audience, issuer and the configured MCP endpoint. Never log the token or request body.
+
+Agent failure logs include the execution ID, exception types and stack locations. A missing profile can trigger the preference fallback after successful initialization. For vegetarian restaurant searches in a named city, Genie asks the model to group vegetarian dish matches by restaurant.
+
 ## Model configuration
 
 [Provider selection](../genie/llm/provider.py) happens at process startup. Groq uses AsyncGroq with GROQ_API_KEY and LLM_MODEL. Mantle uses AsyncOpenAI with AWS_BEARER_TOKEN_BEDROCK, ERGO_MODEL and MANTLE_BASE_URL or AWS_REGION. There is no automatic fallback. See [setup](SETUP.md) before switching. The evaluator supplies its own non-streaming request wrapper.

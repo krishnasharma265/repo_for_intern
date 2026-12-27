@@ -1,5 +1,7 @@
 import json
 import logging
+import traceback
+from pathlib import Path
 
 from config import settings
 
@@ -35,6 +37,18 @@ logger = logging.getLogger(__name__)
 CHECKOUT_PREVIEW_TOOLS = {
     "preview_checkout"
 }
+
+
+def _safe_traceback(error: BaseException) -> str:
+    """Keep nested stack locations without exception text, locals or source lines."""
+    frames = [
+        f"{Path(frame.f_code.co_filename).name}:{line} in {frame.f_code.co_name}"
+        for frame, line in traceback.walk_tb(error.__traceback__)
+    ]
+    trace = f"{type(error).__name__} [{' -> '.join(frames)}]"
+    if isinstance(error, BaseExceptionGroup):
+        trace += "\n" + "\n".join(_safe_traceback(child) for child in error.exceptions)
+    return trace
 
 
 async def food_preferences(session):
@@ -375,9 +389,10 @@ async def run_agent(
 
         # 14. Handle unexpected execution errors
 
-        logger.exception(
-            "Agent execution failed | execution_id=%s",
-            state.execution_id
+        logger.error(
+            "Agent execution failed | execution_id=%s\n%s",
+            state.execution_id,
+            _safe_traceback(e),
         )
 
         state.status = "failed"
