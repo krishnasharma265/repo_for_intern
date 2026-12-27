@@ -375,9 +375,9 @@ async def run_agent(
 
         # 14. Handle unexpected execution errors
 
-        logger.warning(
-            "Agent execution failed: %s",
-            type(e).__name__
+        logger.exception(
+            "Agent execution failed | execution_id=%s",
+            state.execution_id
         )
 
         state.status = "failed"
