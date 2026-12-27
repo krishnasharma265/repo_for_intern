@@ -1,3 +1,9 @@
+# External MCP checkout
+
+Both preview names now return a configurable browser approval link. Direct approval produces a five-minute confirmation ID. The external client places the order once. Delegated replay returns 409 while direct browser recovery remains idempotent. See [setup](README.md#external-mcp-checkout).
+
+Docker loopback OAuth with PKCE, Chromium approval and copy, concurrent MCP placement, tracking, cancellation, stale links and account isolation passed with synthetic users. 33 Python tests, 127 targeted frontend tests and 14 Chromium checkout cases passed. Live Mantle returned no usable tool decision. Scripted model decisions through the Docker Genie app verified cart synchronization and the original checkout receipt. Claude and public tunnel verification remain manual.
+
 # Phase 8.4 · Agent reliability and evaluation
 
 **Deployment blocked.** In disposable PostgreSQL, scripted duplicate adds with legacy Ggc produced 40 attempts over 10 iterations. Commerce returned a generic city conflict, MCP dropped the detail and Genie continued after failure. Failed writes also triggered ambiguous refresh notices. With the repair, one unsupported-city rejection ends the turn, invalidates checkout and links to profile correction. No persistent Stop state reproduced. Unknown writes get a read without replay. Failed turns remain unsaved. The iteration cap and explicit approval remain intact.

@@ -170,6 +170,30 @@ async def test_checkout_workflow(monkeypatch):
                     await tool("add_cart_item", dish_id=did)
                     assert (await tool("clear_cart"))["items"] == []
 
+                # External client hands the preview off to a direct browser session.
+                await request("POST", profile_path, other, location, 201)
+                async with get_mcp_session(other_mcp) as external:
+                    added = await external.call_tool("add_cart_item", {"dish_id": did})
+                    assert not added.is_error
+                    result = await external.call_tool("order_preview", {})
+                    assert not result.is_error
+                    summary = json.loads(result.content[0].text)
+                    reviewed = await request("GET", "/cart/checkout", other)
+                    assert summary["approval_url"].endswith("/approve/" + reviewed["snapshot_hash"])
+                    assert (await request("GET", "/orders", other))["total"] == 0
+                    consent = dict(cart_version=reviewed["cart_version"], confirmed=True,
+                                   approved_amount=reviewed["total_amount"], extra_confirmation=False,
+                                   snapshot_hash=reviewed["snapshot_hash"])
+                    approval = await request("POST", "/cart/confirm", other, consent)
+                    args = {"confirmation_id": approval["confirmation_id"]}
+                    placed = await external.call_tool("place_order", args)
+                    assert not placed.is_error
+                    assert (await external.call_tool("place_order", args)).is_error
+                    order_id = json.loads(placed.content[0].text)["id"]
+                    for name in ("get_order", "get_order_status", "cancel_order"):
+                        assert not (await external.call_tool(name, {"order_id": order_id})).is_error
+                    assert (await request("GET", "/orders", other))["total"] == 1
+
                 # Exercise the real SDK result envelope through Genie's event extractors.
                 events = []
                 calls = iter([("add_cart_item", {"dish_id": did, "quantity": 2}),
@@ -200,7 +224,19 @@ async def test_checkout_workflow(monkeypatch):
                         event, payload = frame.splitlines()
                         events.append((event[7:], json.loads(payload[6:])))
                 assert dict(events)["cart.updated"]["cart"]["total_items"] == 2
-                assert dict(events)["checkout.prepared"]["requires_confirmation"] is True
+                prepared = dict(events)["checkout.prepared"]
+                assert prepared["requires_confirmation"] is True
+                async with get_mcp_session(bearer) as connection:
+                    for name in ("order_preview", "preview_checkout"):
+                        result = await connection.call_tool(name, {})
+                        assert not result.is_error
+                        preview = json.loads(result.content[0].text)
+                        assert preview["approval_url"] == (
+                            f"{settings.CHECKOUT_PUBLIC_BASE_URL}approve/{prepared['snapshot_hash']}"
+                        )
+                        assert "confirmation_id" not in preview
+                        assert preview["total_amount"] == prepared["total_amount"]
+                        assert "confirmation ID" in preview["next_steps"]
                 assert dict(events)["agent.completed"]["memory_saved"] is True
                 assert [name for name, _ in events] == [
                     "session.ready", "agent.started", "agent.thinking", "response.intermediate",
@@ -218,6 +254,14 @@ async def test_checkout_workflow(monkeypatch):
                             approved_amount=preview["total_amount"], confirmed=True, extra_confirmation=True)
 
             data = await approval()
+            await request("POST", "/cart/confirm", None, data, 401)
+            await request("POST", "/cart/confirm", bearer, data, 401)
+            exchange = await client.post("/auth/token/exchange",
+                headers={"X-MCP-Service-Secret": settings.MCP_SERVICE_SECRET},
+                json={"subject_token": bearer, "scopes": ["orders:create"]})
+            assert exchange.status_code == 200
+            delegated = exchange.json()["access_token"]
+            await request("POST", "/cart/confirm", delegated, data, 403)
             for changes, code in [({"confirmed": False}, 400), ({"extra_confirmation": False}, 409),
                                   ({"approved_amount": "1"}, 409), ({"snapshot_hash": "0"*64}, 409)]:
                 await request("POST", "/cart/confirm", user, data | changes, code)
@@ -249,6 +293,7 @@ async def test_checkout_workflow(monkeypatch):
             valid = await confirm()
             await request("POST", "/orders", other, valid, 404)
             first, replay = await asyncio.gather(*(request("POST", "/orders", user, valid) for _ in range(2)))
+            await request("POST", "/orders", delegated, valid, 409)
             await request("POST", "/orders", user, second, 409)
             assert first == replay and first["eta_minutes"] == 30
             page = await request("GET", "/orders", user)

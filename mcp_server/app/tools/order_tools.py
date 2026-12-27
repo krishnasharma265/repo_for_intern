@@ -16,7 +16,7 @@ OrderStatus = Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DE
 def register_order_tools(mcp: MCPServer):
     @mcp.tool()
     async def place_order(ctx: Context[AppContext], confirmation_id: UUID):
-        """Place an order only with a confirmation ID issued by the trusted user approval flow. Never invent an ID or approve on behalf of the user."""
+        """Call only after the user explicitly approves on Twiggy and supplies the unexpired confirmation ID. Never use a snapshot hash or invent an ID. Do not retry placement. Check get_orders if the outcome is uncertain."""
         return await commerce_request(ctx, "/orders", Scope.ORDERS_CREATE, method="POST", data={"confirmation_id": str(confirmation_id)})
 
     @mcp.tool()

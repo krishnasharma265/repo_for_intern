@@ -31,6 +31,12 @@ Configure a private root `.env` before importing applications. The root example 
 - Compose uses `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and optional `POSTGRES_PORT` (default 5435 on loopback). Set `DATABASE_URL` to a matching `postgresql+asyncpg` URL.
 - Commerce and MCP need matching `JWT_SECRET_KEY` and `MCP_SERVICE_SECRET`. Use distinct secrets for those purposes. Specify `JWT_ALGORITHM` (Commerce defaults to HS256) and align issuer and audiences.
 - Set `COMMERCE_API_URL` to `http://127.0.0.1:8000` and `MCP_SERVER_URL` to `http://127.0.0.1:8001/mcp` for local development. Genie requires `GROQ_API_KEY`. Check `LLM_MODEL` against the provider account.
+### External MCP checkout
+
+Set `CHECKOUT_PUBLIC_BASE_URL=http://localhost:5173` in the root environment for a browser on the Docker host. For remote users configure the public HTTPS **frontend origin** without a path. Serve SPA deep links such as `/approve/<hash>` and proxy `/api/commerce/` and `/api/genie/` to their respective services. Keep the existing OAuth issuer and MCP resource settings separate. After changing only this variable run `docker compose up -d --no-deps mcp_server`.
+
+Connect with `mcp:tools` and `mcp:ordering`. Ask for `order_preview` or `preview_checkout` and open the returned Twiggy approval URL. Sign in as the cart owner, review the exact details, check each applicable consent and click **Confirm Order**. Copy the five-minute confirmation ID back to your trusted assistant and request `place_order` once. If the cart changes, request another preview. Check order history after an uncertain result. Genie continues to use its own checkout card.
+
 ### Database initialization
 
 Use a fresh target with no existing Compose volume or service sharing its name. Compose starts PostgreSQL 17 Alpine with persistent storage. Check the target before running migrations. Commerce loads the root `.env` with override enabled, so a shell export alone may not redirect it. Set all required backend settings, including the OAuth URLs.

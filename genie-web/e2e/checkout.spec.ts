@@ -44,6 +44,26 @@ for (const mode of [
     await page.clock.install({ time: now });
     const f = checkoutData(user.id, mode === "high");
     await intercept(page, mode === "missing" ? null : f.profile);
+    await page.route("**/api/commerce/restaurants/locations/cities", (route) =>
+      route.fulfill({ json: [f.profile.city] }),
+    );
+    await page.route("**/api/commerce/restaurants/R1", (route) =>
+      route.fulfill({
+        json: {
+          id: f.cart.restaurant_id,
+          name: "Garden Kitchen",
+          city: f.profile.city,
+          rating: "4.5",
+          cuisine: "Indian",
+          description: "Test restaurant",
+          open_hours: "Always",
+          is_open: true,
+          price_band: 1,
+          lat: 18,
+          lng: 73,
+        },
+      }),
+    );
     await controlledStream(page);
     let missing = mode === "missing";
     let confirms = 0,
@@ -239,5 +259,81 @@ for (const mode of [
       expect(confirms).toBe(1);
     }
     expect(errors).toEqual([]);
+  });
+}
+
+for (const mode of ["approve", "tampered", "different owner", "stale"]) {
+  test("@checkout external " + mode, async ({ page }) => {
+    await page.clock.install({ time: now });
+    const f = checkoutData(user.id, true);
+    await intercept(page, f.profile);
+    let approvals = 0,
+      orders = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/orders"))
+        orders++;
+    });
+    await page.route("**/api/commerce/cart**", (route) => {
+      const request = route.request();
+      if (request.url().endsWith("/checkout"))
+        return route.fulfill({ json: f.preview });
+      if (request.url().endsWith("/confirm")) {
+        approvals++;
+        expect(request.postDataJSON()).toEqual({
+          cart_version: f.preview.cart_version,
+          snapshot_hash: f.preview.snapshot_hash,
+          approved_amount: f.preview.total_amount,
+          confirmed: true,
+          extra_confirmation: true,
+        });
+        return route.fulfill({
+          json: {
+            ...f.confirmation,
+            expires_at: new Date(now + 300000).toISOString(),
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          ...f.cart,
+          restaurant_name: "Garden Kitchen",
+          restaurant_city: "Pune",
+          user_id: mode === "different owner" ? randomUUID() : user.id,
+          version: mode === "stale" ? f.cart.version + 1 : f.cart.version,
+        },
+      });
+    });
+    const hash = mode === "tampered" ? "a".repeat(64) : f.preview.snapshot_hash;
+    await page.goto("/approve/" + hash);
+    await signIn(page, user.email, "example-password");
+    const confirm = page.getByRole("button", { name: "Confirm Order" });
+    if (mode === "approve") {
+      await expect(page.getByText("Garden Kitchen")).toBeVisible();
+      await expect(page.getByText(/Above your profile budget/)).toBeVisible();
+      const boxes = page.getByRole("checkbox");
+      await expect(confirm).toBeDisabled();
+      await boxes.first().check();
+      await expect(confirm).toBeDisabled();
+      await boxes.last().check();
+      expect(approvals).toBe(0);
+      await confirm.click();
+      await expect(
+        page.getByText(f.confirmation.confirmation_id),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Copy confirmation ID" }),
+      ).toBeVisible();
+      await page.clock.fastForward(301000);
+      await expect(page.getByText(f.confirmation.confirmation_id)).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("alert")).toContainText("expired");
+      expect(approvals).toBe(1);
+    } else {
+      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(confirm).toHaveCount(0);
+      expect(approvals).toBe(0);
+    }
+    expect(orders).toBe(0);
   });
 }

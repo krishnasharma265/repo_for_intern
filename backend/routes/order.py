@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.database import get_db
 from models.user import User
-from services.auth_service import require_commerce_scope,get_current_user
+from services.auth_service import require_commerce_scope, get_current_user, is_delegated_checkout
 from core.permissions import Scope
 from services.order_service import (
     place_order,
@@ -36,13 +36,15 @@ router = APIRouter(
 async def create_order(
     data: OrderCreate,
     user: User = Depends(require_commerce_scope(Scope.ORDERS_CREATE)),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    delegated: bool = Depends(is_delegated_checkout)
 ):
 
     return await place_order(
         user.id,
         data,
-        db
+        db,
+        delegated=delegated
     )
 
 

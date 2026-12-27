@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+from pydantic import HttpUrl, field_validator
 from pydantic_settings import BaseSettings
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
@@ -10,6 +11,16 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 class Settings(BaseSettings):
 
     APP_ENV: str = "development"
+
+    CHECKOUT_PUBLIC_BASE_URL: HttpUrl = HttpUrl("http://localhost:5173")
+
+    @field_validator("CHECKOUT_PUBLIC_BASE_URL")
+    @classmethod
+    def frontend_origin(cls, url: HttpUrl) -> HttpUrl:
+        if (url.username or url.password or url.query or url.fragment or url.path != "/"
+                or (url.scheme != "https" and url.host not in {"localhost", "127.0.0.1", "[::1]"})):
+            raise ValueError("Use an HTTPS frontend origin or loopback HTTP")
+        return url
 
     # MCP Server
     MCP_SERVER_NAME: str = "Twiggy MCP Server"

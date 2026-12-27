@@ -24,6 +24,8 @@ Regression and live probes covered invalid and expired credentials, audience and
 
 ## Checkout and untrusted data
 
+External approval links contain only the existing snapshot hash. The hash binds the user, cart and version, items, amount and delivery details. The browser requires a separate direct login and verifies the current Commerce preview and cart before collecting consent. Only the direct user can POST the approval. Treat the resulting ID as private, share it only with the intended assistant and never put it in a URL. Delegated placement rejects reuse under the user row lock. Direct browser recovery stays idempotent.
+
 [Checkout controls](ARCHITECTURE.md) bind a version, snapshot, amount, expiry and owner. A hash alone grants no authority. Client-supplied consent flags cannot prove a human gesture. Both confirm and place use orders:create. Only submit after explicit review, require the extra step when flagged and invalidate previews on any possible change. MCP exposes place_order to scoped callers even though Genie forbids it.
 
 `genie/agent/prompts.py` asks the model to respect user intent. The executor checks names and discovered JSON schemas. It does not independently establish user intent for clear_cart. Treat stored messages, catalog text, tool output and generated Markdown as untrusted. Escape output, avoid rendering raw HTML and keep tokens out of prompts and logs. Tool results and conversation content can reach Groq and persist in Commerce. Minimize personal data and review retention before deployment. Recorded allergens and dietary filters cannot establish food safety.

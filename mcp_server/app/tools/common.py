@@ -68,6 +68,7 @@ async def commerce_request(
             "Unsupported delivery city", "Restaurant is outside your delivery city",
             "Complete your delivery profile first", "Dish violates recorded diet",
             "Dish contains recorded allergens", "Dish allergen information is unavailable",
+            "Confirmation already used", "Confirmation has expired",
             "Cart is empty", "Restaurant is currently unavailable",
             "Cart contains items from another restaurant", "Maximum quantity is 99",
         }:

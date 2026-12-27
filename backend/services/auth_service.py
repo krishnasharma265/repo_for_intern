@@ -221,13 +221,20 @@ def require_commerce_scope(required_scope: str):
 
     return dependency
 
+def is_delegated_checkout(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
+) -> bool:
+    # Used after the required orders:create scope has authenticated this bearer.
+    payload = decode_access_token(credentials.credentials)
+    return "act" in payload or "auth_type" in payload
+
+
 def require_direct_checkout_user(
     user: User = Depends(require_commerce_scope("orders:create")),
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)
+    delegated: bool = Depends(is_delegated_checkout)
 ) -> User:
     # Only a direct Commerce login token can approve checkout.
-    payload = decode_access_token(credentials.credentials)
-    if "act" in payload or "auth_type" in payload:
+    if delegated:
         raise HTTPException(status_code=403, detail="Checkout requires direct user approval")
     return user
 

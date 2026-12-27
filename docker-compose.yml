@@ -31,7 +31,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-twiggy}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-twiggy}
-    ports: ["127.0.0.1:${POSTGRES_PORT:-5435}:5432"]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5439}:5432"]
     volumes: [twiggy_docker_data:/var/lib/postgresql/data]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
@@ -74,7 +74,9 @@ services:
   mcp_server:
     build: ./mcp_server
     env_file: mcp_server/.env.example
-    environment: *auth
+    environment:
+      <<: *auth
+      CHECKOUT_PUBLIC_BASE_URL: ${CHECKOUT_PUBLIC_BASE_URL:-http://localhost:5173}
     ports: ["127.0.0.1:8001:8001"]
     depends_on:
       oauth_server: {condition: service_healthy}

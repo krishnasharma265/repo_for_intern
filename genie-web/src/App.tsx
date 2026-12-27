@@ -1,3 +1,4 @@
+import { ExternalApproval } from "@/pages/ExternalApproval";
 import { Orders } from "@/pages/Orders";
 import { OrderDetail } from "@/pages/OrderDetail";
 import { useChat } from "@/stores/chat";
@@ -122,6 +123,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<ProtectedRoute />}>
+        <Route path="/approve/:snapshot" element={<ExternalApproval />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<Home />} />
           <Route path="/profile" element={<Profile />} />

@@ -86,6 +86,39 @@ function CheckoutReview({ p }: { p: Preview }) {
   const restaurant = useCart((s) => s.cart?.restaurant_name);
   const city = useAuth((s) => s.profile?.city);
   return (
+    <ReviewDetails
+      p={p}
+      restaurant={restaurant}
+      city={city}
+      genie={genie}
+      disabled={phase !== "review"}
+      consent={consent}
+      extra={extra}
+      approve={approve}
+    />
+  );
+}
+
+export function ReviewDetails({
+  p,
+  restaurant,
+  city,
+  genie,
+  disabled,
+  consent,
+  extra,
+  approve,
+}: {
+  p: Preview;
+  restaurant?: string;
+  city?: string;
+  genie?: boolean;
+  disabled: boolean;
+  consent: boolean;
+  extra: boolean;
+  approve: (checked: boolean, extra?: boolean) => void;
+}) {
+  return (
     <>
       <div className="highlight-panel">
         <p className="text-primary-edge font-semibold flex items-center gap-2">
@@ -114,7 +147,7 @@ function CheckoutReview({ p }: { p: Preview }) {
         {genie && "Genie prepared this review. "}Simulated order · No payment
         will be taken.
       </p>
-      <fieldset disabled={phase !== "review"} className="approval text-sm">
+      <fieldset disabled={disabled} className="approval text-sm">
         <legend className="font-bold">
           Order approval{" "}
           {p.requires_extra_confirmation

@@ -81,7 +81,9 @@ async def calculate_eta(
 async def place_order(
     user_id: UUID,
     data: OrderCreate,
-    db: AsyncSession
+    db: AsyncSession,
+    *,
+    delegated: bool = False
 ):
 
     try:
@@ -103,6 +105,10 @@ async def place_order(
         )
 
         if existing_order is not None:
+            # Only the direct browser can recover a lost placement response.
+            if delegated:
+                raise HTTPException(status_code=409, detail="Confirmation already used")
+
 
             response = OrderResponse.model_validate(
                 existing_order

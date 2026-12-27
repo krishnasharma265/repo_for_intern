@@ -1,5 +1,7 @@
 # Frontend integration gaps
 
+External MCP approval uses the protected `/approve/:snapshot` page. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](../README.md#external-mcp-checkout).
+
 ## Checkout preview verification
 
 Both entry points verify a fresh Commerce preview. Genie omits line IDs in the SSE hint. Commerce supplies them for review. A 22-second isolated cart lock reproduced the generic error when the 20-second browser deadline expired. An active review now repeats that GET once on timeout. Confirmation and placement are never retried automatically. Chromium verified both delayed paths, a simulated ₹228 order, ₹2,280 dual consent and a city rejection. The model decision was scripted after Mantle returned no tool call. The original browser failure remains unattributed without its request status or timing.

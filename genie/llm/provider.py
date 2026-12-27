@@ -43,9 +43,18 @@ if PROVIDER == "mantle":
         max_retries=0,
     )
 elif PROVIDER == "groq":
+
+    api_key = _value("GROQ_API_KEY")
+
+    if not api_key:
+        raise RuntimeError(
+            "Groq requires GROQ_API_KEY"
+        )
+
     MODEL = settings.LLM_MODEL
+
     client = AsyncGroq(
-        api_key=_value("GROQ_API_KEY"),
+        api_key=api_key,
         timeout=settings.LLM_TIMEOUT,
         max_retries=0,
     )

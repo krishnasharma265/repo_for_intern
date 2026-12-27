@@ -1,6 +1,6 @@
 # MCP tools
 
-Local SDK discovery on `mcp_server/app/server.py` returned 20 tools. The server uses authenticated Streamable HTTP. Every caller supplies an MCP bearer. Scope entries below indicate checks and delegated Commerce requests in `app/auth/token_exchange.py`. A dash means no delegated scope. SDK context is injected. The table gives logical success payloads by [Commerce schema](API_CONTRACTS.md). Registration functions lack explicit return annotations. Do not assume a typed SDK output schema or guaranteed structuredContent.
+Local SDK discovery on `mcp_server/app/server.py` returned 22 tools. The server uses authenticated Streamable HTTP. Every caller supplies an MCP bearer. Scope entries below indicate checks and delegated Commerce requests in `app/auth/token_exchange.py`. A dash means no delegated scope. SDK context is injected. The table gives logical success payloads by [Commerce schema](API_CONTRACTS.md). Registration functions lack explicit return annotations. Do not assume a typed SDK output schema or guaranteed structuredContent.
 
 | Tool and input | Action | Scope | Result | Genie |
 |---|---|---|---|---|
@@ -14,7 +14,8 @@ Local SDK discovery on `mcp_server/app/server.py` returned 20 tools. The server 
 | `update_cart_item` (dish_id:string, quantity:int) | Write absolute count | cart:write | CartResponse | yes |
 | `remove_cart_item` (dish_id:string) | Delete line | cart:write | CartResponse | yes |
 | `clear_cart` () | Delete all lines | cart:write | CartResponse | yes |
-| `preview_checkout` () | Review only | checkout:prepare | CheckoutResponse | yes |
+| `preview_checkout` () | Review only | checkout:prepare | CheckoutResponse plus approval_url and next_steps | yes |
+| `order_preview` () | External alias for the same preview | checkout:prepare | Same as preview_checkout | no |
 | `place_order` (confirmation_id:UUID) | Submit approved order | orders:create | OrderResponse | restricted |
 | `get_orders` (status?:OrderStatus, page) | List own orders | orders:read | OrderListResponse | yes |
 | `get_order` (order_id:UUID) | Read own order | orders:read | OrderResponse | yes |
