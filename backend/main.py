@@ -21,23 +21,29 @@ from routes.genie import router as genie_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+
+    # Vercel serverless deployment
+    if settings.APP_ENV.lower() == "production":
+        yield
+        return
+
+    # Local development and Docker
     simulator_task = asyncio.create_task(
         run_order_simulator()
     )
 
     app.state.simulator_task = simulator_task
-    try:
 
+    try:
         yield
 
     finally:
-
         simulator_task.cancel()
 
         with suppress(asyncio.CancelledError):
-
             await simulator_task
 
+            
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
