@@ -5,7 +5,7 @@ from pydantic import PositiveFloat
 from pydantic_settings import BaseSettings,SettingsConfigDict
 
 # Base_Dir=Path(__file__).resolve().parents[3]
-load_dotenv(override=True)
+load_dotenv(override=False)
 
 
 class Settings(BaseSettings):
