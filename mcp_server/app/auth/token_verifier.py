@@ -31,7 +31,7 @@ class TwiggyTokenVerifier(TokenVerifier):
 
         self.oauth_client: OAuthClient | None = None
 
-        if settings.OAUTH_ENABLED:
+        if settings.OAUTH_ENABLED and settings.APP_ENV != "production":
 
             self.oauth_client = OAuthClient()
 
@@ -185,23 +185,22 @@ class TwiggyTokenVerifier(TokenVerifier):
         token: str
     ) -> AccessToken | None:
 
-        if self.oauth_client is None:
+        if not settings.OAUTH_ENABLED:
+            return None
 
+        temporary_client = settings.APP_ENV == "production"
+        client = OAuthClient() if temporary_client else self.oauth_client
+        if client is None:
             return None
 
         try:
-
-            verified = await self.oauth_client.verify_token(
-                token
-            )
-
+            verified = await client.verify_token(token)
         except OAuthServiceError:
-
-            logger.warning(
-                "OAuth authentication unavailable"
-            )
-
+            logger.warning("OAuth authentication unavailable")
             return None
+        finally:
+            if temporary_client:
+                await client.close()
 
         if verified is None:
 
