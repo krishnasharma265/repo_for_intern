@@ -1,9 +1,11 @@
 from typing import Callable, Awaitable
 
+import logging
 import os
+import re
 
 from dotenv import load_dotenv
-from openai import AsyncOpenAI
+from openai import APIStatusError, AsyncOpenAI
 from groq import AsyncGroq
 
 from config import settings
@@ -16,6 +18,18 @@ from llm.schemas import (
 
 
 load_dotenv()
+logger = logging.getLogger(__name__)
+
+
+def _mantle_model(value: str) -> str:
+    model = value.strip()
+    if len(model) >= 2 and model[0] in ("'", '"') and model[-1] == model[0]:
+        model = model[1:-1].strip()
+        logger.warning("Removed surrounding quotes from ERGO_MODEL")
+    if not model or re.search(r"""[\s"']""", model):
+        raise RuntimeError("ERGO_MODEL must contain a single Mantle model identifier")
+    return model
+
 
 def _value(name: str) -> str:
     value = getattr(settings, name, None) or os.getenv(name)
@@ -30,8 +44,8 @@ if PROVIDER == "mantle":
     api_key = _value("AWS_BEARER_TOKEN_BEDROCK")
     region = _value("AWS_REGION") or _value("REGION")
     base_url = _value("MANTLE_BASE_URL")
-    MODEL = _value("ERGO_MODEL")
-    if not api_key or not MODEL or not (base_url or region):
+    MODEL = _mantle_model(_value("ERGO_MODEL"))
+    if not api_key or not (base_url or region):
         raise RuntimeError("Mantle requires AWS_BEARER_TOKEN_BEDROCK, ERGO_MODEL and AWS_REGION or MANTLE_BASE_URL")
     base_url = (base_url or f"https://bedrock-mantle.{region}.api.aws/v1").rstrip("/")
     if base_url.endswith("/chat/completions"):
@@ -62,6 +76,44 @@ else:
     raise RuntimeError("LLM_PROVIDER must be mantle or groq")
 
 
+def _diagnostics() -> str:
+    url = client.base_url
+    match = re.fullmatch(r"bedrock-mantle\.([a-z0-9-]+)\.api\.aws", url.host)
+    effective_region = match[1] if match else "unspecified"
+    endpoint = (
+        f"{url.scheme}://{url.host}/v1/chat/completions"
+        if (match or url.host == "api.groq.com") and url.path.rstrip("/") == "/v1"
+        else "[custom endpoint]"
+    )
+    model = MODEL if MODEL != api_key and re.fullmatch(
+        r"[a-zA-Z0-9_-]+[./][a-zA-Z0-9._:/-]{1,100}", MODEL
+    ) else "[redacted]"
+    return f"provider={PROVIDER} region={effective_region} model={model} endpoint={endpoint}"
+
+
+logger.info("LLM %s", _diagnostics())
+
+
+async def _completion(payload):
+    try:
+        return await client.chat.completions.create(**payload)
+    except APIStatusError as error:
+        # Provider messages may echo prompts, credentials or request parameters.
+        code = error.code if error.code in (
+            "not_found_error", "invalid_request_error", "authentication_error",
+            "permission_denied_error", "rate_limit_error", "server_error", "model_not_found",
+        ) else "unknown"
+        reason = {
+            400: "Invalid request", 401: "Authentication failed", 403: "Access denied",
+            404: "Resource not found", 429: "Rate limited",
+        }.get(error.status_code, "Provider request failed")
+        message = error.message.lower()
+        if error.status_code == 404 and "model" in message and "does not exist" in message:
+            reason = "Model does not exist or is unavailable to this account"
+        logger.error("LLM %s status=%d code=%s message=%s",
+                     _diagnostics(), error.status_code, code, reason)
+        raise
+
 
 TextCallback = Callable[
     [str],
@@ -85,9 +137,7 @@ async def generate_response(
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    response = await client.chat.completions.create(
-        **payload
-    )
+    response = await _completion(payload)
 
     return response.choices[0].message
 
@@ -116,9 +166,7 @@ async def generate_streaming_response(
 
     finish_reason = None
 
-    stream = await client.chat.completions.create(
-        **payload
-    )
+    stream = await _completion(payload)
 
     try:
 
