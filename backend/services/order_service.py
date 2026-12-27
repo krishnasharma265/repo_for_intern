@@ -1,3 +1,5 @@
+from core.config import settings
+from workers.order_simulator import update_order_status
 from uuid import UUID
 from decimal import Decimal
 from datetime import datetime, timezone
@@ -276,7 +278,7 @@ async def get_order(
     db: AsyncSession
 ):
 
-    result = await db.execute(
+    query = (
         select(Order)
         .options(
             selectinload(Order.items)
@@ -287,6 +289,9 @@ async def get_order(
         )
     )
 
+    if settings.APP_ENV.lower() == "production":
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(query)
     order = result.scalar_one_or_none()
 
     if order is None:
@@ -296,6 +301,10 @@ async def get_order(
             detail="Order not found"
         )
 
+    if settings.APP_ENV.lower() == "production":
+        await update_order_status(order, db, datetime.now(timezone.utc))
+        await db.commit()
+
     return order
 
 async def get_orders(
@@ -303,6 +312,19 @@ async def get_orders(
     filters: OrderSearch,
     db: AsyncSession
 ):
+
+    if settings.APP_ENV.lower() == "production":
+        result = await db.execute(
+            select(Order).where(
+                Order.user_id == user_id,
+                Order.status.in_([OrderStatus.PLACED, OrderStatus.ACCEPTED,
+                                  OrderStatus.PREPARING, OrderStatus.OUT_FOR_DELIVERY])
+            ).order_by(Order.id).with_for_update().execution_options(populate_existing=True)
+        )
+        now = datetime.now(timezone.utc)
+        for order in result.scalars().all():
+            await update_order_status(order, db, now)
+        await db.commit()
 
     conditions = [
         Order.user_id == user_id
@@ -357,7 +379,7 @@ async def get_order_status(
     db: AsyncSession
 ):
 
-    result = await db.execute(
+    query = (
         select(Order)
         .where(
             Order.id == order_id,
@@ -365,6 +387,9 @@ async def get_order_status(
         )
     )
 
+    if settings.APP_ENV.lower() == "production":
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(query)
     order = result.scalar_one_or_none()
 
     if order is None:
@@ -372,6 +397,10 @@ async def get_order_status(
             status_code=404,
             detail="Order not found"
         )
+
+    if settings.APP_ENV.lower() == "production":
+        await update_order_status(order, db, datetime.now(timezone.utc))
+        await db.commit()
 
     result = await db.execute(
         select(OrderStatusHistory)
@@ -404,6 +433,11 @@ async def cancel_order(user_id: UUID, order_id: UUID, db: AsyncSession):
         order = result.scalar_one_or_none()
         if order is None:
             raise HTTPException(status_code=404, detail="Order not found")
+        if settings.APP_ENV.lower() == "production":
+            await update_order_status(order, db, datetime.now(timezone.utc))
+            if order.status not in {OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.CANCELLED}:
+                await db.commit()
+                raise HTTPException(status_code=409, detail="Order can no longer be cancelled")
         if order.status == OrderStatus.CANCELLED:
             response = OrderResponse.model_validate(order)
             await db.commit()
