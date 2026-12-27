@@ -61,13 +61,13 @@ it("uses MCP for all session operations with authorized paths and exact bodies",
   ]);
   await api.renameConversation(a.id, "Renamed", s);
   await api.deleteConversation(a.id, s);
-  const root = "/api/commerce/genie/sessions/";
+  const root = "/api/commerce/genie/sessions";
   expect(mock.mock.calls.map(([url, opts]) => [url, opts?.method])).toEqual([
     [root + "?limit=20&offset=20", "GET"],
-    [root + a.id, "GET"],
-    [root + a.id + "/history", "GET"],
-    [root + a.id, "PATCH"],
-    [root + a.id, "DELETE"],
+    [root + "/" + a.id, "GET"],
+    [root + "/" + a.id + "/history", "GET"],
+    [root + "/" + a.id, "PATCH"],
+    [root + "/" + a.id, "DELETE"],
   ]);
   for (const [, opts] of mock.mock.calls)
     expect(new Headers(opts?.headers).get("Authorization")).toBe(
@@ -289,4 +289,16 @@ it("pairs saved calls by ID in declaration order and drops raw arguments, result
   ]);
   expect(JSON.stringify(tools)).not.toContain("sensitive");
   expect(chat().turns[0]?.assistant.content).toBe("one");
+});
+
+it("shows history permission errors without clearing the signed-in account", async () => {
+  mock.mockResolvedValueOnce(Response.json({}, { status: 403 }));
+  await chat().loadList();
+  render(
+    <MemoryRouter>
+      <ConversationList />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(/permission/);
+  expect(useAuth.getState().session?.mcp).toBeTruthy();
 });

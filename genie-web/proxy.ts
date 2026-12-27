@@ -32,7 +32,13 @@ export function developmentProxy(env: Record<string, string | undefined>) {
       target: origin(key, env[key] ?? fallback),
       changeOrigin: true,
       proxyTimeout: 75000,
-      rewrite: (path) => path.slice(prefix.length),
+      rewrite(path) {
+        const route = path.slice(prefix.length);
+        const collection = name === "commerce" ? "/genie/sessions" : "/chat";
+        return route.split("?", 1)[0] === collection
+          ? collection + "/" + route.slice(collection.length)
+          : route;
+      },
       bypass(req) {
         // Limit the dev proxy to application routes. Reject ambiguous encoded paths.
         const path = req.url?.split("?", 1)[0]?.slice(prefix.length) ?? "";

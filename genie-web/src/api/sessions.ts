@@ -14,14 +14,14 @@ export type SavedPair = {
   answer: string;
   tools?: Executions;
 };
-const root = "/genie/sessions/";
+const root = "/genie/sessions";
 export const pageSize = 20;
 export function validId(id: string) {
   return /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
 }
 function path(id: string) {
   if (!validId(id)) invalid();
-  return root + id;
+  return root + "/" + id;
 }
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

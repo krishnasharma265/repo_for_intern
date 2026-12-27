@@ -240,6 +240,11 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
             No conversations yet. Send a message to start one.
           </p>
         )}
+        {status === "forbidden" && (
+          <p role="alert" className="p-2 text-secondary">
+            You don’t have permission to view chat history.
+          </p>
+        )}
         {status === "failed" && (
           <p className="p-2 text-secondary">Couldn’t load chats.</p>
         )}

@@ -25,6 +25,10 @@
       "destination": "https://repo-for-intern.vercel.app/users/:path*"
     },
     {
+      "source": "/api/commerce/restaurants",
+      "destination": "https://repo-for-intern.vercel.app/restaurants"
+    },
+    {
       "source": "/api/commerce/restaurants/:path*",
       "destination": "https://repo-for-intern.vercel.app/restaurants/:path*"
     },
@@ -33,12 +37,24 @@
       "destination": "https://repo-for-intern.vercel.app/dishes/:path*"
     },
     {
+      "source": "/api/commerce/cart",
+      "destination": "https://repo-for-intern.vercel.app/cart"
+    },
+    {
       "source": "/api/commerce/cart/:path*",
       "destination": "https://repo-for-intern.vercel.app/cart/:path*"
     },
     {
+      "source": "/api/commerce/orders",
+      "destination": "https://repo-for-intern.vercel.app/orders"
+    },
+    {
       "source": "/api/commerce/orders/:path*",
       "destination": "https://repo-for-intern.vercel.app/orders/:path*"
+    },
+    {
+      "source": "/api/commerce/genie/sessions",
+      "destination": "https://repo-for-intern.vercel.app/genie/sessions/"
     },
     {
       "source": "/api/commerce/genie/sessions/:path*",
@@ -47,6 +63,10 @@
     {
       "source": "/api/genie/health",
       "destination": "https://repo-for-intern-4ywa.vercel.app/health"
+    },
+    {
+      "source": "/api/genie/chat",
+      "destination": "https://repo-for-intern-4ywa.vercel.app/chat/"
     },
     {
       "source": "/api/genie/chat/stream",

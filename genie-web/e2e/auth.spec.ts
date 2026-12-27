@@ -96,3 +96,24 @@ test("@auth reload clears the session", async ({ page }) => {
     page.getByRole("heading", { name: "Welcome back" }),
   ).toBeVisible();
 });
+
+test("@auth unavailable history does not block Genie after sign-in", async ({
+  page,
+}) => {
+  await page.clock.install({ time: now });
+  await intercept(page);
+  let unavailable = true;
+  await page.route("**/api/commerce/genie/sessions?*", (route) => {
+    return unavailable
+      ? route.fulfill({ status: 404, body: "NOT_FOUND" })
+      : route.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  await signIn(page, user.email, randomUUID());
+  await expect(page.getByLabel("Message Genie")).toBeVisible();
+  const retry = page.getByRole("button", { name: "Retry history" });
+  await expect(retry).toBeVisible();
+  unavailable = false;
+  await retry.click();
+  await expect(page.getByText(/No conversations yet/)).toBeVisible();
+});

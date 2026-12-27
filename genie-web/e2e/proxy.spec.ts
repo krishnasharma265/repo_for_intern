@@ -10,6 +10,15 @@ test("proxy forwards JSON, authorization and streaming bytes to isolated upstrea
       let body = "";
       for await (const chunk of req) body += chunk;
       if (req.url === "/chat/stream") {
+        if (
+          req.method !== "POST" ||
+          req.headers.authorization !== "Bearer fixture" ||
+          req.headers.accept !== "text/event-stream" ||
+          body !== JSON.stringify({ message: "fixture" })
+        ) {
+          res.writeHead(400).end();
+          return;
+        }
         res.writeHead(200, { "Content-Type": "text/event-stream" });
         res.write(": heartbeat\n\n");
         // Keep the response open so buffering cannot pass the first-byte check.
@@ -56,11 +65,33 @@ test("proxy forwards JSON, authorization and streaming bytes to isolated upstrea
       await vite.listen();
       const origin = vite.resolvedUrls?.local[0];
       if (!origin) throw new Error("No Vite address");
-      for (const [service, path] of [
-        ["commerce", "/genie/sessions/?limit=1"],
-        ["genie", "/chat/?q=a%20b"],
+      for (const [path, upstream] of [
+        ["/genie/sessions?limit=1", "/genie/sessions/?limit=1"],
+        [
+          "/genie/sessions?limit=20&offset=20",
+          "/genie/sessions/?limit=20&offset=20",
+        ],
+        ["/genie/sessions/abc/history", "/genie/sessions/abc/history"],
       ] as const) {
-        const body = JSON.stringify({ message: "fixture" });
+        const response = await fetch(new URL("api/commerce" + path, origin), {
+          headers: { Authorization: "Bearer fixture" },
+          redirect: "error",
+        });
+        expect(await response.json()).toMatchObject({
+          path: upstream,
+          method: "GET",
+          authorization: "Bearer fixture",
+        });
+      }
+      for (const [service, path, upstream] of [
+        ["commerce", "/genie/sessions", "/genie/sessions/"],
+        ["genie", "/chat?q=a%20b", "/chat/?q=a%20b"],
+      ] as const) {
+        const body = JSON.stringify(
+          service === "commerce"
+            ? { title: "fixture" }
+            : { message: "fixture" },
+        );
         const response = await fetch(new URL(`api/${service}${path}`, origin), {
           method: "POST",
           headers: {
@@ -71,7 +102,7 @@ test("proxy forwards JSON, authorization and streaming bytes to isolated upstrea
         });
         expect(await response.json()).toEqual({
           service,
-          path,
+          path: upstream,
           body,
           method: "POST",
           authorization: "Bearer fixture",
@@ -87,6 +118,12 @@ test("proxy forwards JSON, authorization and streaming bytes to isolated upstrea
       }
       const stream = await fetch(new URL("api/genie/chat/stream", origin), {
         method: "POST",
+        headers: {
+          Authorization: "Bearer fixture",
+          Accept: "text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ message: "fixture" }),
         signal: AbortSignal.timeout(5000),
       });
       const reader = stream.body?.getReader();

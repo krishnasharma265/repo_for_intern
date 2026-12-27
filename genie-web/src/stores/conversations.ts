@@ -8,7 +8,7 @@ type Status = "idle" | "loading" | "ready" | "failed";
 export type Conversations = {
   sessions: api.Conversation[];
   metadata?: api.Conversation;
-  listStatus: Status;
+  listStatus: Status | "forbidden";
   historyStatus: Status | "missing";
   offset: number;
   more: boolean;
@@ -136,8 +136,15 @@ export function conversations(
           listStatus: "ready",
           metadata: sessions.find((s) => s.id === sessionId) ?? metadata,
         });
-      } catch {
-        if (req.current()) set({ listStatus: "failed", retryMore: more });
+      } catch (error) {
+        if (req.current())
+          set({
+            listStatus:
+              error instanceof ApiError && error.status === 403
+                ? "forbidden"
+                : "failed",
+            retryMore: more,
+          });
       }
     },
     newChat() {

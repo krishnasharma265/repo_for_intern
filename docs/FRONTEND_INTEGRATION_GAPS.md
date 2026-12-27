@@ -2,6 +2,10 @@
 
 External MCP approval uses the protected `/approve/:snapshot/:pending?` page. The optional path segment is an independent review reference. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](EXTERNAL_CLIENTS.md#completing-a-real-approval).
 
+## Frontend session routing
+
+The deployed frontend returned 404 for the slash-terminated session collection, while Commerce requires a trailing slash. The client now uses `/api/commerce/genie/sessions` for both the sign-in probe and paginated lists. Vite and Vercel map that exact path to `/genie/sessions/` and map JSON chat to `/chat/`. Session children and SSE retain their existing paths. Read-only probes also found HTTP 307 on the deployed frontend for `/cart`, `/orders` and `/restaurants` under the Commerce prefix. Exact rules now target the slashless Commerce routes directly because the browser rejects redirects. The updated Vercel rules still need verification on deployment.
+
 ## Checkout preview verification
 
 Both entry points verify a fresh Commerce preview. Genie omits line IDs in the SSE hint. Commerce supplies them for review. A 22-second isolated cart lock reproduced the generic error when the 20-second browser deadline expired. An active review now repeats that GET once on timeout. Confirmation and placement are never retried automatically. Chromium verified both delayed paths, a simulated ₹228 order, ₹2,280 dual consent and a city rejection. The model decision was scripted after Mantle returned no tool call. The original browser failure remains unattributed without its request status or timing.

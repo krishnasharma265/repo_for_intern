@@ -154,11 +154,22 @@ export async function verifyMcp(
   signal: AbortSignal,
 ) {
   checkOwner(token, owner);
-  const sessions = await commerce.json("/genie/sessions/?limit=1", {
-    token: token.value,
-    signal,
-  });
-  if (!Array.isArray(sessions)) invalid();
+  // A denied MCP credential blocks sign-in. History availability is handled
+  // separately by the conversation list, which has its own retry UI.
+  try {
+    await commerce.json("/genie/sessions?limit=1", {
+      token: token.value,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+  } catch (error) {
+    if (
+      signal.aborted ||
+      !(error instanceof ApiError) ||
+      error.status === 401 ||
+      error.status === 403
+    )
+      throw error;
+  }
   checkOwner(token, owner);
 }
 

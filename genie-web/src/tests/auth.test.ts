@@ -15,7 +15,7 @@ it("establishes a verified dual session with public JSON login and no stored pas
     "/api/commerce/auth/login?target=commerce",
     "/api/commerce/auth/login?target=mcp",
     "/api/commerce/auth/me",
-    "/api/commerce/genie/sessions/?limit=1",
+    "/api/commerce/genie/sessions?limit=1",
   ]);
   const headers = mock.mock.calls.map((c) => new Headers(c[1]?.headers));
   for (const i of [0, 1]) {
@@ -34,8 +34,8 @@ it("establishes a verified dual session with public JSON login and no stored pas
   mock
     .mockResolvedValueOnce(Response.json({}))
     .mockResolvedValueOnce(Response.json([]));
-  await authenticated.genie("/chat/");
-  await authenticated.commerce("/genie/sessions/");
+  await authenticated.genie("/chat");
+  await authenticated.commerce("/genie/sessions");
   for (const [, options] of mock.mock.calls.slice(4))
     expect(new Headers(options?.headers).get("Authorization")).toBe(
       "Bearer " + session.mcp?.value,
@@ -93,11 +93,11 @@ it("expires credentials separately on 401 and preserves them on 403", async () =
   await state().login(credentials);
   for (const code of [403, 401, 401])
     mock.mockResolvedValueOnce(Response.json({}, { status: code }));
-  await expect(authenticated.genie("/chat/")).rejects.toMatchObject({
+  await expect(authenticated.genie("/chat")).rejects.toMatchObject({
     status: 403,
   });
   expect(state().session?.mcp).toBeTruthy();
-  await expect(authenticated.genie("/chat/")).rejects.toMatchObject({
+  await expect(authenticated.genie("/chat")).rejects.toMatchObject({
     status: 401,
   });
   expect(state().session?.mcp).toBeNull();
@@ -196,7 +196,7 @@ it("ignores stale MCP failures after renewing the same account", async () => {
   await state().login(credentials);
   const deferred = deferredResponse();
   mock.mockReturnValueOnce(deferred.promise);
-  const original = authenticated.genie("/chat/");
+  const original = authenticated.genie("/chat");
   state().expire("mcp");
   mock
     .mockResolvedValueOnce(Response.json(token("mcp")))
@@ -227,3 +227,17 @@ it("rejects another user's profile and shows save errors without dropping the se
   expect(state().profileError?.kind).toBe("network");
   expect(state().session?.user.id).toBe(user.id);
 });
+
+it.each([403, 404, 503])(
+  "keeps history outages distinct from MCP denial (%i)",
+  async (status) => {
+    const mock = vi.fn<typeof fetch>();
+    for (const value of [token("commerce"), token("mcp"), user])
+      mock.mockResolvedValueOnce(Response.json(value));
+    mock.mockResolvedValueOnce(new Response(null, { status }));
+    vi.stubGlobal("fetch", mock);
+    expect(await state().login(credentials)).toBe(status !== 403);
+    expect(state().error?.kind).toBe(status === 403 ? "forbidden" : undefined);
+    expect(Boolean(state().session?.mcp)).toBe(status !== 403);
+  },
+);

@@ -48,7 +48,7 @@ for (const width of [1440, 900, 390]) {
       make("South Indian breakfast", 9),
     ];
     const path = "/api/commerce/genie/sessions/";
-    await page.route("**/api/commerce/genie/sessions/**", (route) => {
+    await page.route(/\/api\/commerce\/genie\/sessions[?/]/, (route) => {
       const req = route.request();
       const url = new URL(req.url());
       const [id, history] = url.pathname.slice(path.length).split("/");
@@ -197,10 +197,10 @@ test("@history logout isolates accounts in the same tab", async ({ page }) => {
     updated_at: new Date(now).toISOString(),
     created_at: new Date(now).toISOString(),
   };
-  await page.route("**/genie/sessions/**", (route) => {
+  await page.route(/\/api\/commerce\/genie\/sessions[?/]/, (route) => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({
-      json: path.endsWith("/")
+      json: path.endsWith("/sessions")
         ? [item]
         : path.endsWith("history")
           ? {

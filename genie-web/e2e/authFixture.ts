@@ -59,7 +59,7 @@ export async function intercept(
             budget_exceeded: false,
           },
         });
-      if (path === "/genie/sessions/") return route.fulfill({ json: [] });
+      if (path === "/genie/sessions") return route.fulfill({ json: [] });
       if (path === "/users/me/profile") {
         if (request.method() !== "GET")
           profile = {

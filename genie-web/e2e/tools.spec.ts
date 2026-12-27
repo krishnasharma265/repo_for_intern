@@ -38,7 +38,7 @@ for (const width of [1440, 900, 390, 320]) {
       allergens: [],
       updated_at: new Date(now).toISOString(),
     });
-    await page.route("**/api/commerce/genie/sessions/?*", (route) =>
+    await page.route("**/api/commerce/genie/sessions?*", (route) =>
       route.fulfill({
         json: [
           {
@@ -191,10 +191,10 @@ test("@tools saved activity stays with its turn through renewal, navigation and 
     title: "Dinner",
   };
   let sessions = [a, b];
-  await page.route("**/api/commerce/genie/sessions/**", (route) => {
+  await page.route(/\/api\/commerce\/genie\/sessions[?/]/, (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
-    if (path.endsWith("/")) return route.fulfill({ json: sessions });
+    if (path.endsWith("/sessions")) return route.fulfill({ json: sessions });
     const item = path.includes(a.id) ? a : b;
     if (req.method() === "DELETE") {
       sessions = [b];
