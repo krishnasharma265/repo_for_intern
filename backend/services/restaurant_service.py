@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config import settings
 from models.restaurant import Restaurant
 
 from schema.restaurant import (
@@ -44,6 +45,13 @@ def distance_expression(latitude: float, longitude: float):
             func.greatest(-1.0, cosine)
         )
     )
+
+
+def travel_minutes(latitude: float, longitude: float):
+    # Round to metres before rounding travel up to whole minutes. The cosine
+    # formula can return a fraction of a metre for identical coordinates.
+    metres = func.round(distance_expression(latitude, longitude) * 1000)
+    return func.ceil(metres * settings.ROAD_DISTANCE_FACTOR * 0.06 / settings.DELIVERY_SPEED_KMPH)
 
 
 async def search_restaurants(

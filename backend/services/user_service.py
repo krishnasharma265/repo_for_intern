@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from models.user import UserProfile
+from services.allergens import canonical_allergen
 from services.restaurant_service import supported_city, delivery_cities
 
 from schema.user import UserProfileCreate,UserProfileUpdate
@@ -18,7 +19,7 @@ def normalize_allergens(allergens: list[str]):
 
     for allergen in allergens:
 
-        allergen = allergen.strip().lower()
+        allergen = canonical_allergen(allergen)
 
         if not allergen or len(allergen) > 50:
 

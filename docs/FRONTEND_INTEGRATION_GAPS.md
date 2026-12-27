@@ -1,6 +1,6 @@
 # Frontend integration gaps
 
-External MCP approval uses the protected `/approve/:snapshot` page. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](EXTERNAL_CLIENTS.md#completing-a-real-approval).
+External MCP approval uses the protected `/approve/:snapshot/:pending?` page. The optional path segment is an independent review reference. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](EXTERNAL_CLIENTS.md#completing-a-real-approval).
 
 ## Checkout preview verification
 

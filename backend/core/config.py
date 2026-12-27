@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 from functools import lru_cache
 from decimal import Decimal
+from pydantic import PositiveFloat
 from pydantic_settings import BaseSettings,SettingsConfigDict
 
 # Base_Dir=Path(__file__).resolve().parents[3]
@@ -44,8 +45,8 @@ class Settings(BaseSettings):
     CONFIRMATION_EXPIRY_SECONDS: int = 300
 
     # Delivery
-    DELIVERY_SPEED_KMPH: float = 25
-    ROAD_DISTANCE_FACTOR: float = 1.3
+    DELIVERY_SPEED_KMPH: PositiveFloat = 25
+    ROAD_DISTANCE_FACTOR: PositiveFloat = 1.3
 
     # Simulator
     ORDER_STATUS_INTERVAL_SECONDS: int = 20

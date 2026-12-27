@@ -1,3 +1,4 @@
+from app.schemas.outputs import Restaurants
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -71,7 +72,7 @@ def register_restaurant_tools(mcp: MCPServer):
             int,
             Field(ge=0)
         ] = 0
-    ):
+    ) -> Restaurants:
         """
         Search restaurants by name, city, cuisine, rating,
         price category, availability and geographical distance.

@@ -15,6 +15,7 @@ from services.confirmation_service import (
 
 from schema.confirmation import (
     CheckoutResponse,
+    PendingPreview,
     ConfirmationRequest,
     ConfirmationResponse
 )
@@ -42,6 +43,14 @@ async def checkout(
         user.id,
         db
     )
+
+
+@router.post("/preview", response_model=PendingPreview)
+async def prepare(
+    user: User = Depends(require_commerce_scope(Scope.CHECKOUT_PREPARE)),
+    db: AsyncSession = Depends(get_db)
+):
+    return await preview_checkout(user.id, db, pending=True)
 
 
 @router.post(

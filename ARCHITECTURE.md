@@ -85,7 +85,8 @@ sequenceDiagram
     B->>G: POST chat with MCP JWT
     G->>A: Resolve session and recent history
     G->>M: Initialize and discover tools
-    G->>G: Limit tools to the Genie allowlist
+    G->>M: Read saved profile for food constraints
+    G->>G: Select safe preference fields and allowlisted model tools
     loop Up to configured iteration limit
         G->>L: Messages and function schemas
         L-->>G: Text or tool calls
@@ -141,21 +142,21 @@ sequenceDiagram
     participant M as MCP
     participant A as Commerce
     participant B as Signed-in browser
-    X->>M: order_preview or preview_checkout
-    M->>A: GET /cart/checkout
-    A-->>M: Snapshot hash, amount and flags
-    M-->>X: Preview and approval URL
+    X->>M: preview_order
+    M->>A: POST /cart/preview
+    A-->>M: Pending ID, review reference, snapshot and flags
+    M-->>X: Pending ID and review URL with separate reference
     X-->>B: Customer opens link
     B->>A: Fetch current preview and cart
     B->>B: Verify snapshot, owner, lines and warnings
     B->>B: Customer checks consent and any extra approval
-    B->>A: POST /cart/confirm with direct Commerce JWT
-    A->>A: Check current hash, version, amount and consent
+    B->>A: POST /cart/confirm with review reference and direct JWT
+    A->>A: Lock pending row and verify owner, expiry, hash, version, amount and consent
     A-->>B: Confirmation ID and expiry
-    B-->>X: Customer shares ID explicitly
+    B-->>X: Customer confirms the review is complete
 ```
 
-Genie uses an in-app card instead of the external handoff. Its SSE preview omits item UUIDs. Both interfaces verify a fresh Commerce response. Opening a link cannot create a confirmation. Commerce cannot infer human intent from a model message, so delegated credentials cannot call the approval endpoint.
+The pending row stores a separate public reference alongside the snapshot in JSONB. Direct approval removes the reference and preserves the original expiry. The URL never contains the placement ID. Legacy order_preview and preview_checkout use GET /cart/checkout and create no pending row. Their direct approval creates a new confirmed ID. Genie uses an in-app card. Its SSE preview omits item UUIDs. Both interfaces verify a fresh Commerce response. Opening a link cannot create a confirmation. Commerce cannot infer human intent from a model message, so delegated credentials cannot call the approval endpoint.
 
 ## Placement and delivery
 
@@ -181,10 +182,10 @@ sequenceDiagram
     A-->>C: Stored stage, ETA and milestones
 ```
 
-The [worker](backend/workers/order_simulator.py) checks every five seconds. Elapsed-time thresholds are 10, 25, 60 and 120 seconds for ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED after PLACED. Cancellation is available at PLACED or ACCEPTED. This short demonstration schedule is independent of the quoted ETA, which uses maximum preparation time plus 20 minutes. Restaurant distance is available for search only.
+The [worker](backend/workers/order_simulator.py) checks every five seconds. Elapsed-time thresholds are 10, 25, 60 and 120 seconds for ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED after PLACED. Cancellation is available at PLACED or ACCEPTED. This short demonstration schedule is independent of the quoted ETA, which adds the longest preparation time to estimated travel. [Travel time](backend/services/restaurant_service.py) uses great-circle distance rounded to metres, a road factor of 1.3 and 25 km/h by default, rounded up to minutes. Order placement uses the validated delivery snapshot. The optional dish ETA filter uses the same formula and the saved profile.
 
 ## Trade-offs and deployment
 
-Row locks serialize writes for one account. This prevents duplicate orders and can delay reads of a busy cart. The five-minute approval limits stale intent. The [guardrails](docs/GUARDRAILS.md) still depend on accurate tags. Restaurant descriptions can contain commands, so Genie tells the model to treat tool output as data. There is no deterministic injection filter on descriptions.
+Row locks serialize writes for one account. This prevents duplicate orders and can delay reads of a busy cart. The five-minute approval limits stale intent. The [guardrails](docs/GUARDRAILS.md) still depend on accurate tags. Restaurant descriptions can contain commands, so Genie tells the model to treat tool output as data. MCP removes merchant descriptions and masks recognizable commands in catalog labels before returning results. Free-text filtering cannot identify every hostile instruction.
 
 Compose places all six long-running services on its project network. App containers use service names. Host tools use published loopback ports. Two one-shot migration jobs precede Commerce. Public use needs separate HTTPS origins for the application, issuer and MCP resource and a proxy that preserves streaming. See [deployment](docs/DEPLOYMENT.md) and [remaining gaps](docs/KNOWN_LIMITATIONS.md).

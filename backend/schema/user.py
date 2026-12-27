@@ -1,9 +1,10 @@
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, ConfigDict,Field
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
 
 from datetime import datetime
 from decimal import Decimal
 from models.enums import UserDiet
+from services.allergens import canonical_allergen
 
 
 class UserResponse(BaseModel):
@@ -105,6 +106,12 @@ class UserProfileResponse(BaseModel):
     diet: UserDiet
 
     allergens: list[str]
+
+    @field_validator("allergens")
+    @classmethod
+    def catalog_tags(cls, tags: list[str]) -> list[str]:
+        # Project legacy spellings without rewriting saved rows on read.
+        return sorted({canonical_allergen(tag) for tag in tags})
 
     budget: Decimal
 

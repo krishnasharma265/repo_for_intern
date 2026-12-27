@@ -8,14 +8,27 @@ import { checkoutFailure } from "@/stores/checkout";
 import { matchesCart, type Preview, type Confirmation } from "@/types/checkout";
 
 export function ExternalApproval() {
-  const { snapshot = "" } = useParams();
+  const { snapshot = "", pending } = useParams();
   const owner = useAuth((s) => s.session?.user.id);
   return owner ? (
-    <Approval key={owner + snapshot} owner={owner} snapshot={snapshot} />
+    <Approval
+      key={owner + snapshot + pending}
+      pending={pending}
+      owner={owner}
+      snapshot={snapshot}
+    />
   ) : null;
 }
 
-function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
+function Approval({
+  owner,
+  snapshot,
+  pending,
+}: {
+  owner: string;
+  snapshot: string;
+  pending?: string;
+}) {
   const [review, setReview] = useState<{
     preview: Preview;
     restaurant: string;
@@ -33,7 +46,11 @@ function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
-      if (!/^[a-f0-9]{64}$/.test(snapshot))
+      if (
+        !/^[a-f0-9]{64}$/.test(snapshot) ||
+        (pending &&
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(pending))
+      )
         return setError("Invalid approval link.");
       try {
         const preview = await getCheckoutPreview(signal);
@@ -65,7 +82,7 @@ function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [owner, snapshot]);
+  }, [owner, snapshot, pending]);
 
   useEffect(() => {
     if (!approval) return;
@@ -92,7 +109,12 @@ function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
     sent.current = true;
     setBusy(true);
     try {
-      const result = await confirmCheckout(review.preview, extra);
+      const result = await confirmCheckout(
+        review.preview,
+        extra,
+        undefined,
+        pending,
+      );
       if (Date.parse(result.expires_at) <= Date.now())
         setError("The confirmation has expired.");
       else setApproval(result);
@@ -139,8 +161,9 @@ function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
         ) : approval ? (
           <div className="space-y-4">
             <p>
-              No order has been placed yet. Give this confirmation ID only to
-              the assistant you want to place this order.
+              {pending
+                ? "No order has been placed yet. Your assistant can now place this order once."
+                : "No order has been placed yet. Give this confirmation ID only to the assistant you want to place this order."}
             </p>
             <code className="block break-all select-all rounded-lg bg-primary-soft p-3">
               {approval.confirmation_id}
@@ -166,8 +189,9 @@ function Approval({ owner, snapshot }: { owner: string; snapshot: string }) {
               approve={(v, second) => (second ? setExtra(v) : setConsent(v))}
             />
             <p className="my-4 text-sm">
-              Confirming generates a single-use ID. Your assistant still needs
-              that ID to place the order.
+              {pending
+                ? "Confirming authorizes the assistant that requested this review to place this order once."
+                : "Confirming generates a single-use ID. Your assistant still needs that ID to place the order."}
             </p>
             <button
               className="primary-action w-full"

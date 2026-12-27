@@ -1,6 +1,6 @@
 # Commerce REST API
 
-Use `http://localhost:8000` directly. The browser prefixes these paths with `/api/commerce`. [FastAPI docs](http://localhost:8000/docs) and [OpenAPI JSON](http://localhost:8000/openapi.json) expose the mounted routes. The list below covers all 35 application operations. Bodies use JSON. Send decimal amounts back unchanged as strings.
+Use `http://localhost:8000` directly. The browser prefixes these paths with `/api/commerce`. [FastAPI docs](http://localhost:8000/docs) and [OpenAPI JSON](http://localhost:8000/openapi.json) expose the mounted routes. The list below covers all 36 application operations. Bodies use JSON. Send decimal amounts back unchanged as strings.
 
 ## Accounts and credentials
 
@@ -42,7 +42,7 @@ Example profile body for a synthetic customer, followed by selected fields of it
 
 Restaurant query fields are query, city, cuisine, min_rating, price_band, is_open, latitude, longitude, radius_km, sort_by, limit and offset. Sort by rating, price or distance. Provide both coordinates for a radius or distance sort. price_band describes the restaurant.
 
-Dish query fields are query, restaurant_id, city, cuisine, veg_type, jain_friendly, exclude_allergens, min_price, max_price, min_rating, max_prep_minutes, is_open, sort_by, limit and offset. Repeat exclude_allergens for multiple values. Sort by rating, price_asc, price_desc or prep_time. Dish search defaults to open restaurants. The menu handler overrides restaurant_id and is_open. The dish response omits the dataset's spice_level.
+Dish query fields are query, restaurant_id, city, cuisine, veg_type, jain_friendly, exclude_allergens, min_price, max_price, min_rating, min_spice_level, max_prep_minutes, is_open, sort_by, limit and offset. Repeat exclude_allergens for multiple values. Sort by rating, price_asc, price_desc or prep_time. Dish search defaults to open restaurants. The menu handler overrides restaurant_id and is_open. Dish responses include spice_level. Use min_spice_level=3 for spicy dishes. Only /dishes/search accepts max_eta_minutes. It additionally requires profile:read, restricts results to the saved city and compares preparation plus estimated travel against the deadline.
 
 ```http
 GET /restaurants?city=Mumbai&is_open=true&min_rating=4
@@ -66,7 +66,8 @@ A matching dish can include the following fields. Preparation time excludes deli
 | DELETE /cart/items/{dish_id} | cart:write | Remove one dish |
 | DELETE /cart | cart:write | Clear all lines |
 | GET /cart/checkout | checkout:prepare | Revalidate and return preview, hash and extra approval flag |
-| POST /cart/confirm | orders:create, direct only | Verify consent and issue an expiring ID |
+| POST /cart/preview | checkout:prepare | Create a five-minute pending ID and separate approval_ref. No request body |
+| POST /cart/confirm | orders:create, direct only | Verify consent. Supply approval_ref to activate the matching pending ID, or omit for direct approval |
 | POST /orders | orders:create | Consume confirmation and return order |
 | GET /orders | orders:read | Optional status, limit and offset. Returns paged summaries |
 | GET /orders/{order_id} | orders:read | Order, receipt lines and ETA |

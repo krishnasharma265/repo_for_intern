@@ -2,7 +2,7 @@
 
 Twiggy is a six-city food delivery simulator. Customers can browse menus, manage a cart and review an order through the React app and its chat agent, Genie. External assistants can use the same Commerce data through authenticated MCP tools.
 
-Consider “Order something spicy under Rs. 300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” The system can search, apply some filters and review a cart. It cannot guarantee this request. In particular, **the plural allergen “peanuts” bypassed an exact-match check**. Use synthetic data only. [Submission blockers](docs/KNOWN_LIMITATIONS.md) include this safety issue and several MCP contract differences.
+Consider “Order something spicy under Rs. 300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Commerce can filter by spice, diet, price, allergens and estimated delivery time. The assistant still has to apply those constraints correctly. Check the actual cart and review the [limitations](docs/KNOWN_LIMITATIONS.md). Use synthetic data only.
 
 ## Docker quick start
 
@@ -67,24 +67,24 @@ flowchart LR
 
 ## Tool contract
 
-| Required name | Discovered name |
+| Registered required tool | Existing equivalent or earlier flow |
 |---|---|
-| search_restaurants | search_restaurants |
+| search_restaurants | Same name |
 | get_menu | get_restaurant_menu |
 | add_to_cart | add_cart_item |
 | view_cart | get_cart |
 | preview_order | preview_checkout or order_preview |
-| place_order | place_order |
+| place_order | Same name |
 | track_order | get_order_status |
-| cancel_order | cancel_order |
+| cancel_order | Same name |
 
 The other tools are get_restaurant, search_dishes, get_dish, update_cart_item, remove_cart_item, clear_cart, get_orders, get_order, get_user_profile, health_check, commerce_health_check, whoami and commerce_whoami. See [inputs and example results](docs/MCP_TOOLS.md).
 
-**Strict grading is blocked.** Five names differ. All 22 tools advertise input schemas and none advertise output schemas. A preview returns an approval link. It never mints an approved ID. The evaluator bearer alone cannot complete direct approval.
+The local SDK discovered 27 tools. All eight required names have input and output schemas. The four equivalent read and cart names share their original handlers. The older previews remain read-only. The evaluator token grants MCP access without direct approval authority.
 
 ### External MCP checkout
 
-Open the approval link as the same customer. Verify the cart before confirming. Return the approved ID to the assistant for one place_order call. Check order history if the response is lost.
+Call `preview_order` to get a pending confirmation ID and a review URL. Sign in as the same customer, verify the cart and approve in the browser. Approval activates the original ID without restarting its five-minute lifetime. The assistant can then call `place_order` once. Check order history if the response is lost.
 
 ## Claude MCP connectivity
 
@@ -114,13 +114,19 @@ Groq openai/gpt-oss-120b ran intents 1–25 against local Commerce and MCP. **0/
 | ID | Implementation | Source | Evidence | Status |
 |---|---|---|---|---|
 | M1 | Login, address, preferences and owner-scoped reads | backend/services/auth_service.py, user_service.py, order_service.py | Live synthetic profiles and earlier [isolation checks](PROGRESS.md) | Implemented and verified |
-| M2 | Filters, menus, carts, closed checks and simulated stages. ETA lacks distance | backend/services/restaurant_service.py, backend/workers/order_simulator.py | Live catalog and cart calls, source review | Partially implemented |
-| M3 | Per-user HTTP tools and confirmation checks | mcp_server/app/tools/, backend/services/confirmation_service.py | SDK discovery and contract gaps above | Partially implemented |
-| M4 | Multi-turn history, clarification, cart tools and browser approval | genie/agent/engine.py, genie/routes/chat.py | Single-turn run had no passes | Partially implemented |
-| M5 | Diet checks, exact tags, extra approval, prompt instructions | backend/services/cart_service.py, confirmation_service.py, genie/agent/prompts.py | [Reproduced alias failure and test coverage](docs/GUARDRAILS.md) | Partially implemented |
+| M2 | Filters, menus, carts, closed checks, distance-based ETA and simulated stages | backend/services/restaurant_service.py, order_service.py, backend/workers/order_simulator.py | Live menu, rejection, placement and tracking checks | Implemented and verified |
+| M3 | Eight typed tools, owner checks and pending approvals | mcp_server/app/tools/, backend/services/confirmation_service.py | SDK, Chromium consent, placement, replay and cancellation | Implemented and verified |
+| M4 | Multi-turn history, clarification, cart tools and review | genie/agent/engine.py, genie/routes/chat.py | Real orders in evaluation, inconsistent single-turn completion | Partially implemented |
+| M5 | Canonical tags, diet rules, extra consent and catalog text filtering | backend/services/cart_service.py, confirmation_service.py, mcp_server/app/tools/common.py | [Live checks and residual risks](docs/GUARDRAILS.md) | Partially implemented |
 | M6 | Real runner and validators, no reliable monetary estimate | evals/runner.py, evals/validators.py | [Measured cases](docs/EVALUATION.md) | Partially implemented |
-| G1 | SSE text and tool activity | genie/routes/chat.py, genie-web/src/components/tools/ToolActivity.tsx | [Earlier stream tests](PROGRESS.md), genie/test_streaming.py | Implemented and verified |
+| G1 | SSE text and tool activity | genie/routes/chat.py, genie-web/src/components/tools/ToolActivity.tsx | PostgreSQL streaming integration and Playwright stream cases | Implemented and verified |
 | G2 | Explicit profile only | backend/services/user_service.py | No learning from order history found | Not implemented |
 | G3 | Five-second order polling | genie-web/src/hooks/useOrderStatus.ts | No order SSE or WebSocket found | Not implemented |
 
 For a live review, use the [technical walkthrough](docs/WALKTHROUGH.md).
+
+## AI usage log
+
+- **Documentation audit.** OpenAI Codex inspected source, compared live API and MCP schemas, prepared documentation and ran the initial Groq evaluation. The audit reproduced the peanut alias failure.
+- **Mandatory fixes.** Codex edited the Commerce guards and ETA calculation, MCP contracts, external review handoff, Genie context and prompts. It added tests, ran local checks and summarized the measured results. Chromium automated the explicit approval steps on synthetic orders.
+- **Model evaluation.** Groq served `openai/gpt-oss-120b` for the pilot and repeat evaluation. Model responses were scored against observed state. The [evaluation record](docs/EVALUATION.md) separates automatic passes, human review and incomplete runs. This log covers these sessions, not an attribution audit of earlier commits.

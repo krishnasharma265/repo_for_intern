@@ -160,8 +160,8 @@ export function Profile() {
               />
             </label>
             <p id="allergen-help" className="field-help">
-              Matching uses exact catalog labels. Use dairy for milk and peanut
-              for peanuts. Missing labels do not guarantee safety.
+              Common aliases such as milk and peanuts are saved as dairy and
+              peanut. Missing labels do not guarantee safety.
             </p>
           </fieldset>
           <fieldset disabled={saving}>

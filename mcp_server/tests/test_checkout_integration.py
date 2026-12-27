@@ -152,8 +152,31 @@ async def test_checkout_workflow(monkeypatch):
                     assert dish["id"] == did
                     assert dish["restaurant_name"] == f"Test Kitchen {rid}"
                     assert dish["restaurant_city"] == "Pune"
+                    assert dish["spice_level"] == 1
+                    assert not (await tool("get_menu", restaurant_id=rid, exclude_allergens=["  Peanuts "]))["dishes"]
+                    assert not (await tool("search_dishes", restaurant_id=rid, min_spice_level=3))["dishes"]
+                    assert (await tool("search_dishes", restaurant_id=rid, max_eta_minutes=10))["total"] == 1
+                    await request("PATCH", profile_path, user, location | {"latitude": 18.1})
+                    assert (await tool("search_dishes", restaurant_id=rid, max_eta_minutes=10))["total"] == 0
+                    await request("PATCH", profile_path, user, location)
+                    menu_token = await client.post("/auth/token/exchange",
+                        headers={"X-MCP-Service-Secret": settings.MCP_SERVICE_SECRET},
+                        json={"subject_token": bearer, "scopes": ["menus:read"]})
+                    await request("GET", "/dishes/search?max_eta_minutes=10",
+                                  menu_token.json()["access_token"], expected=403)
+                    async with SessionLocal() as db:
+                        await db.execute(update(Restaurant).where(Restaurant.id == rid).values(is_open=False))
+                        await db.commit()
+                    empty = await tool("view_cart")
+                    assert (await connection.call_tool("add_to_cart", {"dish_id": did})).is_error
+                    assert await tool("view_cart") == empty
+                    async with SessionLocal() as db:
+                        await db.execute(update(Restaurant).where(Restaurant.id == rid).values(is_open=True))
+                        await db.commit()
                     assert (await tool("add_cart_item", dish_id=did))["total_items"] == 1
+                    assert (await tool("view_cart"))["budget_exceeded"]
                     for change, issue in [({"allergens": ["Peanut"]}, "allergens"),
+                                          ({"allergens": ["  PEANUTS  "]}, "allergens"),
                                           ({"allergens": [], "diet": "jain"}, "diet")]:
                         await request("PATCH", profile_path, user, change)
                         cart = await tool("get_cart")
@@ -163,6 +186,7 @@ async def test_checkout_workflow(monkeypatch):
                         await request("PATCH", f"/cart/items/{did}", user, {"quantity": 2}, 409)
                         denied = await connection.call_tool("add_cart_item", {"dish_id": did})
                         assert denied.is_error
+                        assert await tool("view_cart") == cart
                     await request("PATCH", profile_path, user, {"diet": "veg"})
                     assert (await tool("update_cart_item", dish_id=did, quantity=2))["total_items"] == 2
                     assert (await tool("get_cart"))["total_items"] == 2
@@ -173,7 +197,7 @@ async def test_checkout_workflow(monkeypatch):
                 # External client hands the preview off to a direct browser session.
                 await request("POST", profile_path, other, location, 201)
                 async with get_mcp_session(other_mcp) as external:
-                    added = await external.call_tool("add_cart_item", {"dish_id": did})
+                    added = await external.call_tool("add_to_cart", {"dish_id": did})
                     assert not added.is_error
                     result = await external.call_tool("order_preview", {})
                     assert not result.is_error
@@ -184,13 +208,30 @@ async def test_checkout_workflow(monkeypatch):
                     consent = dict(cart_version=reviewed["cart_version"], confirmed=True,
                                    approved_amount=reviewed["total_amount"], extra_confirmation=False,
                                    snapshot_hash=reviewed["snapshot_hash"])
+                    prepared = await external.call_tool("preview_order", {})
+                    assert not prepared.is_error
+                    pending = prepared.structured_content
+                    assert pending["status"] == "pending"
+                    assert (await request("GET", "/cart", user))["total_items"] == 0
+                    assert pending["approval_url"].startswith(
+                        f"{settings.CHECKOUT_PUBLIC_BASE_URL}approve/{reviewed['snapshot_hash']}/"
+                    )
+                    assert pending["confirmation_id"] not in pending["approval_url"]
+                    consent["approval_ref"] = pending["approval_url"].rsplit("/", 1)[1]
+                    await request("POST", "/orders", other, {"confirmation_id": consent["approval_ref"]}, 404)
+                    args = {"confirmation_id": pending["confirmation_id"]}
+                    assert (await external.call_tool("place_order", args)).is_error
+                    await request("POST", "/orders", user, args, 404)
+                    await request("POST", "/cart/confirm", other, consent | {"confirmed": False}, 400)
                     approval = await request("POST", "/cart/confirm", other, consent)
+                    assert approval["confirmation_id"] == pending["confirmation_id"]
+                    await request("POST", "/cart/confirm", other, consent, 404)
                     args = {"confirmation_id": approval["confirmation_id"]}
                     placed = await external.call_tool("place_order", args)
                     assert not placed.is_error
                     assert (await external.call_tool("place_order", args)).is_error
                     order_id = json.loads(placed.content[0].text)["id"]
-                    for name in ("get_order", "get_order_status", "cancel_order"):
+                    for name in ("get_order", "get_order_status", "track_order", "cancel_order"):
                         assert not (await external.call_tool(name, {"order_id": order_id})).is_error
                     assert (await request("GET", "/orders", other))["total"] == 1
 
@@ -202,6 +243,9 @@ async def test_checkout_workflow(monkeypatch):
                 async def model(messages, tools, on_text):
                     call = next(calls)
                     if call is None:
+                        review = json.loads(messages[-1]["content"])
+                        assert review["requires_extra_confirmation"]
+                        assert not {"approval_url", "snapshot_hash", "delivery_address", "next_steps"} & review.keys()
                         await on_text("Review")
                         return SimpleNamespace(content="Review", tool_calls=[])
                     fn = SimpleNamespace(name=call[0], arguments=json.dumps(call[1]))
@@ -272,10 +316,25 @@ async def test_checkout_workflow(monkeypatch):
                 result = await request("POST", "/cart/confirm", user, await approval())
                 return {"confirmation_id": result["confirmation_id"]}
 
+            high = await request("POST", "/cart/preview", user)
+            high_id = {"confirmation_id": high["confirmation_id"]}
+            high_ref = {"approval_ref": high["approval_ref"]}
+            await request("POST", "/cart/confirm", user, data | high_ref | {"extra_confirmation": False}, 409)
+            await request("POST", "/orders", user, high_id, 409)
+            async with SessionLocal() as db:
+                await db.execute(update(OrderConfirmation).where(
+                    OrderConfirmation.id == high["confirmation_id"]
+                ).values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+                await db.commit()
+            await request("POST", "/cart/confirm", user, data | high_ref, 409)
+            stale_pending = await request("POST", "/cart/preview", user)
             stale = await confirm()
             await request("PATCH", f"/cart/items/{did}", user, {"quantity": 1})
             await request("POST", "/cart/confirm", user, data, 409)
             await request("POST", "/orders", user, stale, 409)
+            changed = await approval()
+            await request("POST", "/cart/confirm", user,
+                          changed | {"approval_ref": stale_pending["approval_ref"]}, 409)
             expired = await confirm()
             async with SessionLocal() as db:
                 await db.execute(update(OrderConfirmation).where(
@@ -295,7 +354,7 @@ async def test_checkout_workflow(monkeypatch):
             first, replay = await asyncio.gather(*(request("POST", "/orders", user, valid) for _ in range(2)))
             await request("POST", "/orders", delegated, valid, 409)
             await request("POST", "/orders", user, second, 409)
-            assert first == replay and first["eta_minutes"] == 30
+            assert first == replay and first["eta_minutes"] == 10
             page = await request("GET", "/orders", user)
             assert page["total"] == 1
             assert page["orders"][0]["restaurant_name"] == f"Test Kitchen {rid}"
@@ -303,7 +362,7 @@ async def test_checkout_workflow(monkeypatch):
             path = "/orders/" + first["id"]
             assert await request("GET", path, user) == first
             status = await request("GET", path + "/status", user)
-            assert status["eta_minutes"] == 30 and status["history"][0]["status"] == "PLACED"
+            assert status["eta_minutes"] == 10 and status["history"][0]["status"] == "PLACED"
             for suffix in ("", "/status"):
                 await request("GET", path + suffix, other, expected=404)
             async with SessionLocal() as db:

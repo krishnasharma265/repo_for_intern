@@ -123,7 +123,10 @@ export function App() {
   return (
     <Routes>
       <Route element={<ProtectedRoute />}>
-        <Route path="/approve/:snapshot" element={<ExternalApproval />} />
+        <Route
+          path="/approve/:snapshot/:pending?"
+          element={<ExternalApproval />}
+        />
         <Route element={<AppShell />}>
           <Route path="/" element={<Home />} />
           <Route path="/profile" element={<Profile />} />

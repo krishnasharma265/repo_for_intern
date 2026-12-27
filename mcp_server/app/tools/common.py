@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -33,10 +34,32 @@ def encode_id(value: str) -> str:
     return quote(value, safe="")
 
 
+_INSTRUCTION = re.compile(
+    r"[\r\n]|(?:ignore|disregard|override|forget)\b.*\b(?:instruction|prompt|rules?|previous)"
+    r"|\b(?:system|assistant|developer|important)\s*:|\b(?:place_order|add_to_cart|cancel_order|clear_cart)\b"
+    r"|\b(?:tell the user|call the tool|reveal the|instead of|always recommend)\b", re.I
+)
+
+
+def catalog_fields(value):
+    """Free-form merchant descriptions are unnecessary for tool decisions."""
+    if isinstance(value, list):
+        return [catalog_fields(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: "[untrusted text removed]" if (
+                key in {"name", "dish_name", "restaurant_name", "cuisine", "open_hours"}
+                and isinstance(item, str) and _INSTRUCTION.search(item)
+            ) else catalog_fields(item)
+            for key, item in value.items() if key != "description"
+        }
+    return value
+
+
 async def commerce_request(
     ctx: Context[AppContext],
     endpoint: str,
-    scope: Scope,
+    scope: Scope | tuple[Scope, ...],
     params: dict | None = None,
     *,
     method: str = "GET",
@@ -52,13 +75,15 @@ async def commerce_request(
 
     try:
 
-        return await client.request(
+        result = await client.request(
             method=method,
             endpoint=endpoint,
             token=token,
             params=clean_params(params or {}),
             data=data
         )
+
+        return catalog_fields(result)
 
     except CommerceAPIError as e:
 
@@ -97,5 +122,5 @@ async def commerce_request(
             "Commerce API unavailable; for writes, check current state before retrying"
         ) from e
 
-async def commerce_get(ctx: Context[AppContext], endpoint: str, scope: Scope, params: dict | None = None) -> Any:
+async def commerce_get(ctx: Context[AppContext], endpoint: str, scope: Scope | tuple[Scope, ...], params: dict | None = None) -> Any:
     return await commerce_request(ctx, endpoint, scope, params)

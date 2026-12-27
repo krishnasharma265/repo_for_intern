@@ -1,3 +1,4 @@
+from app.schemas.outputs import Order, Tracking
 
 
 
@@ -15,7 +16,7 @@ OrderStatus = Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DE
 
 def register_order_tools(mcp: MCPServer):
     @mcp.tool()
-    async def place_order(ctx: Context[AppContext], confirmation_id: UUID):
+    async def place_order(ctx: Context[AppContext], confirmation_id: UUID) -> Order:
         """Call only after the user explicitly approves on Twiggy and supplies the unexpired confirmation ID. Never use a snapshot hash or invent an ID. Do not retry placement. Check get_orders if the outcome is uncertain."""
         return await commerce_request(ctx, "/orders", Scope.ORDERS_CREATE, method="POST", data={"confirmation_id": str(confirmation_id)})
 
@@ -30,12 +31,13 @@ def register_order_tools(mcp: MCPServer):
         return await commerce_get(ctx, f"/orders/{order_id}", Scope.ORDERS_READ)
 
     @mcp.tool()
-    async def get_order_status(ctx: Context[AppContext], order_id: UUID):
+    @mcp.tool(name="track_order")
+    async def get_order_status(ctx: Context[AppContext], order_id: UUID) -> Tracking:
         """Track order status, ETA and status history."""
         return await commerce_get(ctx, f"/orders/{order_id}/status", Scope.ORDERS_READ)
 
 
     @mcp.tool()
-    async def cancel_order(ctx: Context[AppContext], order_id: UUID):
+    async def cancel_order(ctx: Context[AppContext], order_id: UUID) -> Order:
         """Cancel an eligible order only when explicitly requested by the user."""
         return await commerce_request(ctx, f"/orders/{order_id}/cancel", Scope.ORDERS_CANCEL, method="POST")

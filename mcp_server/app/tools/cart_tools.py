@@ -1,3 +1,4 @@
+from app.schemas.outputs import Cart
 from typing import Annotated, Literal
 from uuid import UUID
 from pydantic import Field
@@ -10,12 +11,14 @@ Quantity = Annotated[int, Field(ge=1, le=99)]
 
 def register_cart_tools(mcp: MCPServer):
     @mcp.tool()
-    async def get_cart(ctx: Context[AppContext]):
+    @mcp.tool(name="view_cart")
+    async def get_cart(ctx: Context[AppContext]) -> Cart:
         """Read the authenticated user's current cart and totals."""
         return await commerce_get(ctx, "/cart", Scope.CART_READ)
 
     @mcp.tool()
-    async def add_cart_item(ctx: Context[AppContext], dish_id: str, quantity: Quantity = 1):
+    @mcp.tool(name="add_to_cart")
+    async def add_cart_item(ctx: Context[AppContext], dish_id: str, quantity: Quantity = 1) -> Cart:
         """Add a dish from search results when the user requests it. Do not retry blindly."""
         return await commerce_request(ctx, "/cart/items", Scope.CART_WRITE, method="POST", data={"dish_id": dish_id, "quantity": quantity})
 

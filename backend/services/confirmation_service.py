@@ -2,7 +2,7 @@ import json
 import hashlib
 import hmac
 
-from uuid import UUID
+from uuid import UUID, uuid4
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 
@@ -111,7 +111,8 @@ async def build_checkout_snapshot(
 
 async def preview_checkout(
     user_id: UUID,
-    db: AsyncSession
+    db: AsyncSession,
+    *, pending: bool = False
 ):
 
     cart = await get_or_create_cart(
@@ -146,6 +147,25 @@ async def preview_checkout(
             total_amount > HIGH_VALUE_THRESHOLD
         )
     }
+
+    if pending:
+        # This public link reference cannot be submitted to /orders. Keep it
+        # outside the hashed checkout data and discard it on approval.
+        approval_ref = str(uuid4())
+        confirmation = OrderConfirmation(
+            user_id=user_id, cart_id=cart.id, cart_version=cart.version,
+            total_amount=total_amount, snapshot_hash=snapshot_hash,
+            cart_snapshot={"approval_ref": approval_ref, "snapshot": snapshot},
+            status=ConfirmationStatus.PENDING,
+            requires_extra_confirmation=response["requires_extra_confirmation"],
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=CONFIRMATION_EXPIRY_MINUTES),
+        )
+        db.add(confirmation)
+        await db.flush()
+        response.update(
+            confirmation_id=confirmation.id, approval_ref=approval_ref,
+            status="pending", expires_at=confirmation.expires_at,
+        )
 
     await db.commit()
 
@@ -228,27 +248,33 @@ async def confirm_checkout(
 
     requires_extra = total_amount > HIGH_VALUE_THRESHOLD
 
-    confirmation = OrderConfirmation(
-        user_id=user_id,
-        cart_id=cart.id,
-        cart_version=cart.version,
-        total_amount=total_amount,
-        cart_snapshot=snapshot,
-        snapshot_hash=current_hash,
-        status=ConfirmationStatus.CONFIRMED,
-
-        requires_extra_confirmation=requires_extra,
-
-        extra_confirmed_at=(
-            now
-            if requires_extra and data.extra_confirmation
-            else None
-        ),
-
-        expires_at=now + timedelta(
-            minutes=CONFIRMATION_EXPIRY_MINUTES
+    if data.approval_ref is None:
+        confirmation = OrderConfirmation(
+            user_id=user_id, cart_id=cart.id, cart_version=cart.version,
+            total_amount=total_amount, cart_snapshot=snapshot, snapshot_hash=current_hash,
+            requires_extra_confirmation=requires_extra,
+            expires_at=now + timedelta(minutes=CONFIRMATION_EXPIRY_MINUTES),
         )
-    )
+    else:
+        confirmation = await db.scalar(select(OrderConfirmation).where(
+            OrderConfirmation.cart_snapshot["approval_ref"].astext == str(data.approval_ref),
+            OrderConfirmation.user_id == user_id,
+        ).with_for_update())
+        if confirmation is None:
+            raise HTTPException(404, "Confirmation not found")
+        now = datetime.now(timezone.utc)
+        if (confirmation.status != ConfirmationStatus.PENDING
+                or confirmation.consumed_at is not None
+                or confirmation.expires_at <= now
+                or confirmation.cart_id != cart.id
+                or confirmation.cart_version != cart.version
+                or confirmation.snapshot_hash != current_hash
+                or confirmation.total_amount != total_amount):
+            raise HTTPException(409, "Preview is no longer valid")
+        confirmation.cart_snapshot = snapshot
+
+    confirmation.status = ConfirmationStatus.CONFIRMED
+    confirmation.extra_confirmed_at = now if requires_extra else None
 
     cart.authorized_budget = total_amount
 

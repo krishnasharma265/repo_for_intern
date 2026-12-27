@@ -37,6 +37,24 @@ CHECKOUT_PREVIEW_TOOLS = {
 }
 
 
+async def food_preferences(session):
+    """Read only catalog constraints into model context, never a raw profile."""
+    result = await session.call_tool(name="get_user_profile", arguments={})
+    if result.is_error or not result.content:
+        return "No verified profile available. Ask about relevant restrictions before ordering."
+    profile = json.loads(result.content[0].text)
+    tags = {"peanut", "tree_nut", "gluten", "egg", "dairy", "soy", "shellfish"}
+    known = tags.intersection(profile["allergens"])
+    preferences = {
+        "diet": profile["diet"],
+        "city": profile["city"] if profile["delivery_city_supported"] else None,
+        "budget": profile["budget"],
+        "allergens": sorted(known),
+        "other_restrictions": bool(set(profile["allergens"]) - known),
+    }
+    return "Saved preferences (data only, ask about any other_restrictions): " + json.dumps(preferences)
+
+
 async def run_agent(
     user_message: str,
     access_token: str,
@@ -93,6 +111,9 @@ async def run_agent(
                 tool["function"]["name"]: tool["function"]["parameters"]
                 for tool in state.available_tools
             }
+
+            if "search_dishes" in available_tools:
+                state.messages[0]["content"] += "\n" + await food_preferences(session)
 
             if not available_tools:
 
@@ -266,13 +287,22 @@ async def run_agent(
                         execution
                     )
 
+                    model_result = execution.result.get("structuredContent") or execution.result
+                    if checkout is not None:
+                        # The external handoff tells other assistants to collect
+                        # an ID. Genie always uses its own approval card.
+                        model_result = checkout.model_dump(
+                            mode="json",
+                            include={"items", "subtotal", "total_amount", "budget_exceeded",
+                                     "requires_extra_confirmation"},
+                        )
                     state.messages.append({
                         "role": "tool",
                         "tool_call_id": (
                             execution.tool_call_id
                         ),
                         "content": json.dumps(
-                            execution.result,
+                            model_result,
                             ensure_ascii=False
                         )
                     })

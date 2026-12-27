@@ -46,7 +46,7 @@ In the tables, **required** means supply a value, **default** means optional wit
 | DB_POOL_MAX, DB_IDLE_TIMEOUT_MS, DB_CONNECTION_TIMEOUT_MS | OAuth Postgres pool | Defaults 10 connections, 30000 ms idle, 5000 ms connect |
 | COMMERCE_PROXY_TARGET, GENIE_PROXY_TARGET | Vite development proxy | Docker `http://backend:8000` and `http://genie:8002`. Host defaults to 127.0.0.1 on those ports. Production needs equivalent proxy routes |
 
-Commerce also declares DEFAULT_USER_BUDGET (500), HIGH_VALUE_ORDER_THRESHOLD (2000), CONFIRMATION_EXPIRY_SECONDS (300), DELIVERY_SPEED_KMPH (25), ROAD_DISTANCE_FACTOR (1.3) and ORDER_STATUS_INTERVAL_SECONDS (20). These optional settings do not drive the corresponding profile, checkout, ETA or simulator calculations in this revision. See [guardrails](GUARDRAILS.md). There is no shared CORS allowlist variable.
+Commerce also declares DEFAULT_USER_BUDGET (500), HIGH_VALUE_ORDER_THRESHOLD (2000), CONFIRMATION_EXPIRY_SECONDS (300), and ORDER_STATUS_INTERVAL_SECONDS (20). These optional settings do not drive the corresponding profile, checkout or simulator calculations. Commerce uses the optional positive DELIVERY_SPEED_KMPH (25) and ROAD_DISTANCE_FACTOR (1.3) for delivery estimates. Neither is sensitive. Set them in the backend process environment to override the defaults. Compose does not forward these keys from the root file. See [guardrails](GUARDRAILS.md). There is no shared CORS allowlist variable.
 
 ## Running individual processes
 

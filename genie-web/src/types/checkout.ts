@@ -78,7 +78,12 @@ export function matchesCart(p: Preview | Prepared, c?: Cart) {
 export type ConfirmationRequest = Pick<
   Preview,
   "cart_version" | "snapshot_hash"
-> & { approved_amount: string; confirmed: true; extra_confirmation: boolean };
+> & {
+  approval_ref?: string;
+  approved_amount: string;
+  confirmed: true;
+  extra_confirmation: boolean;
+};
 export const parseConfirmation = shape({
   ...reference,
   confirmation_id: uuid,

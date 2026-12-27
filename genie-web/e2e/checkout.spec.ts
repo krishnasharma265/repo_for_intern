@@ -262,11 +262,18 @@ for (const mode of [
   });
 }
 
-for (const mode of ["approve", "tampered", "different owner", "stale"]) {
+for (const mode of [
+  "approve",
+  "pending",
+  "tampered",
+  "different owner",
+  "stale",
+]) {
   test("@checkout external " + mode, async ({ page }) => {
     await page.clock.install({ time: now });
     const f = checkoutData(user.id, true);
     await intercept(page, f.profile);
+    const approvalRef = randomUUID();
     let approvals = 0,
       orders = 0;
     page.on("request", (request) => {
@@ -280,6 +287,7 @@ for (const mode of ["approve", "tampered", "different owner", "stale"]) {
       if (request.url().endsWith("/confirm")) {
         approvals++;
         expect(request.postDataJSON()).toEqual({
+          ...(mode === "pending" ? { approval_ref: approvalRef } : {}),
           cart_version: f.preview.cart_version,
           snapshot_hash: f.preview.snapshot_hash,
           approved_amount: f.preview.total_amount,
@@ -304,10 +312,12 @@ for (const mode of ["approve", "tampered", "different owner", "stale"]) {
       });
     });
     const hash = mode === "tampered" ? "a".repeat(64) : f.preview.snapshot_hash;
-    await page.goto("/approve/" + hash);
+    await page.goto(
+      "/approve/" + hash + (mode === "pending" ? "/" + approvalRef : ""),
+    );
     await signIn(page, user.email, "example-password");
     const confirm = page.getByRole("button", { name: "Confirm Order" });
-    if (mode === "approve") {
+    if (mode === "approve" || mode === "pending") {
       await expect(page.getByText("Garden Kitchen")).toBeVisible();
       await expect(page.getByText(/Above your profile budget/)).toBeVisible();
       const boxes = page.getByRole("checkbox");

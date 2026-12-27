@@ -19,11 +19,11 @@
 4. Check callback state and exchange the code and verifier at `/token`. The code lasts five minutes. The provider supports refresh_token with a configured 14-day refresh lifetime and `/revoke`. Keep refresh credentials inside the client. Reauthorize after expiry or revocation.
 5. The [MCP verifier](../mcp_server/app/auth/token_verifier.py) checks JWTs locally or uses OAuth verification. The internal `POST /internal/token/verify` requires the shared internal key. A mapped user ID, grant and client connect the OAuth identity to Commerce.
 
-The [scope mapping](../mcp_server/app/auth/permissions.py) requires mcp:tools for restaurant, menu and cart reads. mcp:ordering adds cart changes, preview, order creation and reads, and profile read. mcp:cancellation adds cancellation. A base-scope client cannot read the saved profile or place orders.
+The [scope mapping](../mcp_server/app/auth/permissions.py) requires mcp:tools for restaurant, menu and cart reads. mcp:ordering adds cart changes, preview, order creation and reads, and profile read. mcp:cancellation adds cancellation. A base-scope client cannot read the saved profile or place orders. Filtering dishes by max_eta_minutes needs both menus:read and profile:read because it uses the saved delivery location.
 
 ## Delegation
 
-The [MCP exchange helper](../mcp_server/app/auth/token_exchange.py) sends the subject token and the requested operation scope with a service-only secret. Commerce verifies the subject, checks the requested permission against the grant and resolves the active user. Delegated tokens include act and auth_type. The approval dependency rejects either marker. Orders and sessions are filtered by owner. A foreign confirmation cannot be used even if its UUID is known.
+The [MCP exchange helper](../mcp_server/app/auth/token_exchange.py) sends the subject token and the requested operation scopes with a service-only secret. Commerce verifies the subject, checks the requested permission against the grant and resolves the active user. Delegated tokens include act and auth_type. The approval dependency rejects either marker. Orders and sessions are filtered by owner. A foreign confirmation cannot be used even if its UUID is known.
 
 ## Evaluation users
 

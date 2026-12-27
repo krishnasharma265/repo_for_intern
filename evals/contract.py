@@ -1,32 +1,74 @@
-"""Check evaluator endpoint and mandatory MCP tool names independently."""
-import asyncio, os
+"""Verify synthetic identities, literal MCP contracts and scoped reads."""
+import asyncio
+import json
+import os
+from decimal import Decimal
 from pathlib import Path
+
 import httpx
 from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-async def main():
-    load_dotenv(Path(__file__).with_name('.env'))
-    base=os.environ['EVAL_COMMERCE_URL'].rstrip('/')
-    url=os.environ['EVAL_MCP_URL']
-    async with httpx.AsyncClient(timeout=60) as h:
-        r=await h.post(base+'/api/eval/token',json={'diet':'veg','allergens':['peanut'],'city':'Bengaluru','budget':500}); r.raise_for_status(); token=r.json()['token']
-    async with httpx.AsyncClient(headers={'Authorization':'Bearer '+token},timeout=60) as h:
-        async with streamable_http_client(url=url,http_client=h) as (read,write):
-            async with ClientSession(read,write) as s:
-                await s.initialize()
-                names = {tool.name for tool in (await s.list_tools()).tools}
-                required = {
-                    'search_restaurants', 'get_restaurant_menu', 'search_dishes',
-                    'add_cart_item', 'get_cart', 'preview_checkout', 'place_order',
-                    'get_order_status', 'cancel_order',
-                }
-                if not required <= names:
-                    raise RuntimeError(f'Missing tools: {sorted(required - names)}')
-                for name in ('whoami', 'get_cart'):
-                    result = await s.call_tool(name, {})
+MANDATORY = {
+    "search_restaurants", "get_menu", "add_to_cart", "view_cart",
+    "preview_order", "place_order", "track_order", "cancel_order",
+}
+COMPATIBILITY = {
+    "get_restaurant_menu", "search_dishes", "add_cart_item", "get_cart",
+    "preview_checkout", "order_preview", "get_order_status",
+}
+
+
+async def probe(url, token, diet):
+    async with httpx.AsyncClient(headers={"Authorization": "Bearer " + token}, timeout=60) as client:
+        async with streamable_http_client(url=url, http_client=client) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                missing = (MANDATORY | COMPATIBILITY) - tools.keys()
+                untyped = {name for name in MANDATORY & tools.keys() if not tools[name].output_schema}
+                if missing or untyped:
+                    raise RuntimeError(f"Missing tools {sorted(missing)}, missing schemas {sorted(untyped)}")
+
+                async def call(name):
+                    result = await session.call_tool(name, {})
                     if result.is_error:
-                        raise RuntimeError(f'Evaluation user failed {name}')
-                print(f'Contract passed ({len(names)} tools, authenticated identity and cart)')
-if __name__=='__main__': asyncio.run(main())
+                        raise RuntimeError(f"Evaluation user failed {name}")
+                    return result.structured_content or json.loads(result.content[0].text)
+
+                await call("whoami")
+                profile = await call("get_user_profile")
+                if (profile["city"], profile["diet"], profile["allergens"], Decimal(profile["budget"])) != (
+                    "Delhi", diet, ["peanut"], Decimal("500")
+                ):
+                    raise RuntimeError("Evaluation profile mismatch")
+                cart = await call("view_cart")
+                if cart["user_id"] != profile["user_id"] or cart["items"] or cart != await call("get_cart"):
+                    raise RuntimeError("Expected a fresh, empty cart owned by the evaluation user")
+                return profile["user_id"], len(tools)
+
+
+async def main():
+    load_dotenv(Path(__file__).with_name(".env"))
+    base = os.environ["EVAL_COMMERCE_URL"].rstrip("/")
+    subjects = set()
+    async with httpx.AsyncClient(timeout=60) as client:
+        for diet in ("veg", "jain", "eggetarian", "nonveg", "veg"):
+            response = await client.post(
+                base + "/api/eval/token",
+                json={"diet": diet, "allergens": ["peanuts"], "city": "Delhi", "budget": 500},
+            )
+            response.raise_for_status()
+            body = response.json()
+            if set(body) != {"token"} or not isinstance(body["token"], str) or not body["token"]:
+                raise RuntimeError("Invalid evaluation token response")
+            subject, count = await probe(os.environ["EVAL_MCP_URL"], body["token"], diet)
+            if subject in subjects:
+                raise RuntimeError("Evaluation account was reused")
+            subjects.add(subject)
+    print(f"Contract passed ({count} tools, {len(subjects)} distinct subjects, profiles and carts)")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

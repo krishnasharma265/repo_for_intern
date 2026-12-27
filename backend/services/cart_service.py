@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.allergens import canonical_allergen
 from services.restaurant_service import supported_city
 from models.cart import Cart, CartItem
 from models.dish import Dish
@@ -69,11 +70,11 @@ def dish_conflicts(dish: Dish, restaurant: Restaurant | None, profile: UserProfi
     ):
         issues["diet"] = "Dish violates recorded diet"
 
-    restricted = {a.strip().lower() for a in profile.allergens}
+    restricted = {canonical_allergen(a) for a in profile.allergens}
     if restricted and dish.allergens is None:
         issues["unknown_allergens"] = "Dish allergen information is unavailable"
     elif restricted:
-        conflicts = restricted.intersection(a.strip().lower() for a in dish.allergens)
+        conflicts = restricted.intersection(canonical_allergen(a) for a in dish.allergens)
         if conflicts:
             issues["allergens"] = {
                 "message": "Dish contains recorded allergens",

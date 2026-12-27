@@ -31,6 +31,9 @@ for (const width of [1440, 390]) {
       allergens: [],
       updated_at: new Date(now).toISOString(),
     });
+    await page.route("**/api/commerce/restaurants/locations/cities", (route) =>
+      route.fulfill({ json: ["Pune"] }),
+    );
     await controlledStream(page);
     await page.goto("/");
     await signIn(page, user.email, randomUUID());

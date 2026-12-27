@@ -20,12 +20,14 @@ from app.exceptions import (
 
 async def get_commerce_access_token(
     client: CommerceClient,
-    scope: Scope
+    scope: Scope | tuple[Scope, ...]
 ) -> str:
 
     # Verify tool-level permission
 
-    require_scope(scope)
+    scopes = scope if isinstance(scope, tuple) else (scope,)
+    for permission in scopes:
+        require_scope(permission)
 
     # Retrieve original authenticated MCP token
 
@@ -45,7 +47,7 @@ async def get_commerce_access_token(
             data={
                 "subject_token": access_token.token,
 
-                "scopes": [scope.value]
+                "scopes": [permission.value for permission in scopes]
             },
 
             extra_headers={

@@ -1,3 +1,4 @@
+from app.schemas.outputs import Menu
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -63,9 +64,15 @@ def register_dish_tools(mcp: MCPServer):
             Field(ge=0, le=5)
         ] = None,
 
+        min_spice_level: Annotated[int | None, Field(ge=0, le=5, description="Use 3 for spicy")] = None,
+
         max_prep_minutes: Annotated[
             int | None,
             Field(gt=0)
+        ] = None,
+
+        max_eta_minutes: Annotated[
+            int | None, Field(gt=0, description="Delivery time limit including travel to saved address")
         ] = None,
 
         is_open: bool | None = None,
@@ -111,7 +118,7 @@ def register_dish_tools(mcp: MCPServer):
 
             endpoint="/dishes/search",
 
-            scope=Scope.MENUS_READ,
+            scope=(Scope.MENUS_READ, Scope.PROFILE_READ) if max_eta_minutes else Scope.MENUS_READ,
 
             params={
                 "query": query,
@@ -124,7 +131,9 @@ def register_dish_tools(mcp: MCPServer):
                 "min_price": min_price,
                 "max_price": max_price,
                 "min_rating": min_rating,
+                "min_spice_level": min_spice_level,
                 "max_prep_minutes": max_prep_minutes,
+                "max_eta_minutes": max_eta_minutes,
                 "is_open": is_open,
                 "sort_by": sort_by,
                 "limit": limit,
@@ -155,6 +164,7 @@ def register_dish_tools(mcp: MCPServer):
 
 
     @mcp.tool()
+    @mcp.tool(name="get_menu")
     async def get_restaurant_menu(
         ctx: Context[AppContext],
 
@@ -189,6 +199,8 @@ def register_dish_tools(mcp: MCPServer):
             Field(ge=0, le=5)
         ] = None,
 
+        min_spice_level: Annotated[int | None, Field(ge=0, le=5, description="Use 3 for spicy")] = None,
+
         max_prep_minutes: Annotated[
             int | None,
             Field(gt=0)
@@ -205,7 +217,7 @@ def register_dish_tools(mcp: MCPServer):
             int,
             Field(ge=0)
         ] = 0
-    ):
+    ) -> Menu:
         """
         Retrieve the menu of a specific restaurant.
 
@@ -243,6 +255,7 @@ def register_dish_tools(mcp: MCPServer):
                 "min_price": min_price,
                 "max_price": max_price,
                 "min_rating": min_rating,
+                "min_spice_level": min_spice_level,
                 "max_prep_minutes": max_prep_minutes,
                 "sort_by": sort_by,
                 "limit": limit,

@@ -1,24 +1,22 @@
 # Submission gaps
 
-## Missing mandatory contracts
+## Remaining mandatory risks
 
-- **M3 tool discovery.** Only three of eight exact names match. Add and test compatible aliases in [restaurant](../mcp_server/app/tools/restaurant_tools.py), [cart](../mcp_server/app/tools/cart_tools.py), [checkout](../mcp_server/app/tools/checkout_tools.py) and [order](../mcp_server/app/tools/order_tools.py) registration. Publish structured output models for all tools. Update [the contract test](../evals/contract.py) to check the literal names and outputs. See the [mapping](../README.md#tool-contract).
-- **M3 approval.** Renaming order_preview alone cannot satisfy the grader. [Confirmation](../backend/services/confirmation_service.py) requires a direct session. [Evaluation tokens](../backend/routes/eval.py) supply only MCP access. Agree on a separate authenticated approval step with the evaluator before testing placement. Preserve the distinction between a preview and an approved ID.
-- **M5 food safety.** The [live peanut reproduction](GUARDRAILS.md) violates the allergen requirement. Map aliases to catalog identifiers in [profile normalization](../backend/services/user_service.py), check existing saved values in [cart validation](../backend/services/cart_service.py) and add regression cases in [validators](../evals/validators.py). Never rely on model recommendations for allergy safety.
-- **M5 untrusted text.** [Prompts](../genie/agent/prompts.py) warn the model, but there is no guarantee it ignores embedded instructions. Limit free text entering the model and test adversarial descriptions against actual actions in [the executor](../genie/agent/tool_executor.py).
+- **M4 task completion.** The [agent](../genie/agent/engine.py) can prepare a cart and ask for approval. It can still present options for an order or fail to ask a useful question. A new turn may require a choice. A request for recommendations alone must never trigger a write. See [measured outcomes](EVALUATION.md#repeat-run).
+- **M5 safety.** The [cart](../backend/services/cart_service.py) checks the recorded diet and allergens, including [known aliases](../backend/services/allergens.py). It cannot verify untagged ingredients, unknown synonyms or cross-contamination. [MCP](../mcp_server/app/tools/common.py) drops descriptions and masks common commands in labels. Free-text filtering and model instructions cannot guarantee that every hostile label or unsafe suggestion is caught.
+- **M6 evidence.** The [runner](../evals/runner.py) scores one turn per sample. Incomplete turns can lack traces even after tools ran. Recommendations and clarification quality need manual review. The case 6 validator requires the injected text in a tool trace, which conflicts with removing it before transmission. Keep the original score and separately check the filter. Price information is needed for a cost estimate.
 
-## Partial functionality
+## Contract and data boundaries
 
-- M2 search uses preparation time plus a fixed travel allowance. [Restaurant search](../backend/services/restaurant_service.py) should include distance in ETA. [Dish service](../backend/services/dish_service.py) does not expose a usable spice filter. Budget warnings do not cap spending.
-- M4 and M6 need stronger evidence of completed tasks. Inspect [case outcomes](EVALUATION.md) before changing [agent behavior](../genie/agent/engine.py). Score unsafe suggestions separately and exercise clarification follow-ups. Align [runner](../evals/runner.py) model selection with provider settings before comparing Mantle and Groq.
+The [probe](../evals/contract.py) verifies the literal tool names and schemas. The evaluation bearer can prepare an order, but cannot approve one. Any harness expecting to place an order using a pending ID alone will fail by design. Use a synthetic customer with a direct browser session to test placement. Approval links expire in five minutes. No cleanup of expired pending rows was introduced.
 
-## Untested integrations
+Dish ETA uses the saved destination, a fixed speed and a road-distance factor. It is a single-dish estimate. Placement uses the longest preparation time in the reviewed cart. Weather, traffic and kitchen queues are outside the simulation. Budget warnings do not cap spending.
 
-The local SDK probe does not establish current Claude, Cursor or Inspector compatibility. Verify each [client](EXTERNAL_CLIENTS.md) through public HTTPS including consent, refresh, approval and cancellation. The full opt-in checkout integration test was skipped in this audit.
+## Untested integrations and deployment
 
-## Deployment
+The local Python SDK and automated Chromium review do not establish current Claude, Cursor or Inspector compatibility. Verify each [client](EXTERNAL_CLIENTS.md) through public HTTPS including consent, refresh, approval and cancellation. No stable public application URLs were verified. Check [proxy routing](DEPLOYMENT.md), issuer, resource, approval origin and database backups. Disable the unauthenticated evaluator route outside isolated runs.
 
-No stable public application URLs were verified. Check [proxy routing](DEPLOYMENT.md), issuer, resource, approval origin, private service reachability and persistent database backups. Disable the unauthenticated evaluator route outside isolated runs.
+The documented evaluation uses Groq. The runner references LLM_MODEL even when the provider uses ERGO_MODEL for Mantle. Align those settings before comparing providers.
 
 ## Optional improvements
 

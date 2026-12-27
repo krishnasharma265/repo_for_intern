@@ -24,7 +24,7 @@ Regression and live probes covered invalid and expired credentials, audience and
 
 ## Checkout and untrusted data
 
-External approval links contain only the existing snapshot hash. The hash binds the user, cart and version, items, amount and delivery details. The browser requires a separate direct login and verifies the current Commerce preview and cart before collecting consent. Only the direct user can POST the approval. Treat the resulting ID as private, share it only with the intended assistant and never put it in a URL. Delegated placement rejects reuse under the user row lock. Direct browser recovery stays idempotent.
+External approval links contain the snapshot hash. The preview_order link adds an independent random review reference. It cannot authorize placement and is discarded on approval. The hash binds the user, cart and version, items, amount and delivery details. The browser requires a separate direct login and verifies the current Commerce preview and cart before collecting consent. Only the direct user can POST the approval. Treat the resulting ID as private, share it only with the intended assistant and never put it in a URL. Delegated placement rejects reuse under the user row lock. Direct browser recovery stays idempotent.
 
 [Checkout controls](ARCHITECTURE.md) bind a version, snapshot, amount, expiry and owner. A hash alone grants no authority. Client-supplied consent flags cannot prove a human gesture. Both confirm and place use orders:create. Only submit after explicit review, require the extra step when flagged and invalidate previews on any possible change. MCP exposes place_order to scoped callers even though Genie forbids it.
 

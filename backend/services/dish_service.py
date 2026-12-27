@@ -1,21 +1,36 @@
+from uuid import UUID
+
 from fastapi import HTTPException
 
 from sqlalchemy import select, func
 from sqlalchemy.orm import contains_eager, joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.allergens import canonical_allergen
+from services.restaurant_service import travel_minutes
+from models.user import UserProfile
 from models.restaurant import Restaurant
 from models.dish import Dish
 
-from schema.dish import DishSearch
+from schema.dish import DeliverySearch, DishSearch
 
 
 async def search_dishes(
     filters: DishSearch,
-    db: AsyncSession
+    db: AsyncSession,
+    *, user_id: UUID | None = None
 ):
 
     conditions = []
+
+    if isinstance(filters, DeliverySearch) and filters.max_eta_minutes is not None:
+        profile = await db.get(UserProfile, user_id) if user_id else None
+        if profile is None:
+            raise HTTPException(409, "Complete your delivery profile first")
+        conditions.extend([
+            Restaurant.city == profile.city,
+            Dish.prep_minutes + travel_minutes(profile.latitude, profile.longitude) <= filters.max_eta_minutes,
+        ])
 
     if filters.query:
 
@@ -59,7 +74,7 @@ async def search_dishes(
     if filters.exclude_allergens:
 
         allergens = sorted({
-            item.strip().lower()
+            canonical_allergen(item)
             for item in filters.exclude_allergens
             if item.strip()
         })
@@ -91,6 +106,9 @@ async def search_dishes(
         conditions.append(
             Dish.rating >= filters.min_rating
         )
+
+    if filters.min_spice_level is not None:
+        conditions.append(Dish.spice_level >= filters.min_spice_level)
 
     if filters.max_prep_minutes is not None:
 

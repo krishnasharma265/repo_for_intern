@@ -31,9 +31,11 @@ export async function confirmCheckout(
   p: Preview,
   extra: boolean,
   signal?: AbortSignal,
+  pending?: string,
 ) {
   if (p.requires_extra_confirmation && !extra) return invalid();
   const body: ConfirmationRequest = {
+    ...(pending ? { approval_ref: pending } : {}),
     cart_version: p.cart_version,
     snapshot_hash: p.snapshot_hash,
     approved_amount: p.total_amount,

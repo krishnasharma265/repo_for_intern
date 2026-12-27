@@ -30,7 +30,15 @@ class CheckoutResponse(BaseModel):
     requires_extra_confirmation: bool
 
 
+class PendingPreview(CheckoutResponse):
+    confirmation_id: UUID
+    approval_ref: UUID
+    status: str
+    expires_at: datetime
+
+
 class ConfirmationRequest(BaseModel):
+    approval_ref: UUID | None = None
 
     cart_version: int = Field(ge=1)
 

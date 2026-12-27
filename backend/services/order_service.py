@@ -33,6 +33,7 @@ from schema.order import (
     OrderResponse
 )
 
+from services.restaurant_service import travel_minutes
 from services.confirmation_service import (
     validate_order_confirmation
 )
@@ -73,9 +74,12 @@ async def calculate_eta(
         .where(Dish.id.in_(dish_ids))
     )
 
-    delivery_time = 20
+    location = snapshot["delivery"]
+    delivery_time = await db.scalar(select(travel_minutes(
+        location["latitude"], location["longitude"]
+    )).where(Restaurant.id == snapshot["restaurant_id"]))
 
-    return int(max_prep_time or 0) + delivery_time
+    return int(max_prep_time or 0) + int(delivery_time)
 
 
 async def place_order(

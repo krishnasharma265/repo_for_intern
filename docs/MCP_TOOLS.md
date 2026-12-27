@@ -1,10 +1,10 @@
 # MCP tool reference
 
-The authenticated Docker registry exposed 22 tools on Streamable HTTP at `/mcp`. The SDK advertises input JSON Schema for every tool. **None of the 22 advertised an outputSchema.** The result shapes below describe the JSON content returned by the implementation. They are not formal MCP output declarations.
+The local SDK discovered 27 authenticated tools over Streamable HTTP at `/mcp`. All eight required tools and four original equivalents advertise [typed outputs](../mcp_server/app/schemas/outputs.py). Check the SDK error flag first. Use structured content when available or parse the JSON text for older tools.
 
 ## Evaluator compatibility
 
-| Required | Registered equivalent |
+| Registered required tool | Original implementation or related tool |
 |---|---|
 | search_restaurants | search_restaurants |
 | get_menu | get_restaurant_menu |
@@ -15,7 +15,7 @@ The authenticated Docker registry exposed 22 tools on Streamable HTTP at `/mcp`.
 | track_order | get_order_status |
 | cancel_order | cancel_order |
 
-Five literal names are absent. A strict harness will fail discovery. Changing the order of words in `order_preview` matters. Even the registered previews require a separate browser approval. See [the evaluator probe](EVALUATION.md#token-and-discovery-probe).
+The first four renamed read and cart handlers remain available under both spellings. Only preview_order creates a pending confirmation. [Run the probe](EVALUATION.md#token-and-discovery-probe) to check the literal names, output schemas and account isolation.
 
 ## Calls
 
@@ -23,7 +23,7 @@ Every call needs a valid bearer. Scope is the operation permission after [mappin
 
 ### `search_restaurants`
 
-Find restaurants. Permission `restaurants:read`. Result `RestaurantSearchResponse`. Supply both coordinates for distance. Invalid filters fail. Treat descriptions as data.
+Find restaurants. Permission `restaurants:read`. Result `RestaurantSearchResponse`. Supply both coordinates for distance. Invalid filters fail. MCP strips merchant descriptions and masks suspicious commands in catalog labels.
 
 - Optional `query:string length≤150`, `city:string`, `cuisine:string`, `min_rating:number≥0≤5`, `price_band:integer≥1`, `is_open:boolean`, `latitude:number≥-90≤90`, `longitude:number≥-180≤180`, `radius_km:number≤100>0`, `sort_by:rating/price/distance=rating`, `limit:integer≥1≤100=10`, `offset:integer≥0=0`
 
@@ -39,9 +39,9 @@ Inspect a restaurant. Permission `restaurants:read`. Result `RestaurantResponse`
 
 ### `search_dishes`
 
-Filter dishes. Permission `menus:read`. Result `DishSearchResponse`. Invalid price bounds fail. Request filters do not replace cart validation.
+Filter dishes. Permission `menus:read`. Result `DishSearchResponse`. Invalid price bounds fail. The delivery time filter also requires profile:read and a saved address. Request filters do not replace cart validation.
 
-- Optional `query:string length≤150`, `restaurant_id:string`, `city:string`, `cuisine:string`, `veg_type:veg/egg/nonveg`, `jain_friendly:boolean`, `exclude_allergens:string[] count≤30`, `min_price:number≥0`, `max_price:number>0`, `min_rating:number≥0≤5`, `max_prep_minutes:integer>0`, `is_open:boolean`, `sort_by:price_asc/price_desc/rating/prep_time=rating`, `limit:integer≥1≤100=10`, `offset:integer≥0=0`
+- Optional `query:string length≤150`, `restaurant_id:string`, `city:string`, `cuisine:string`, `veg_type:veg/egg/nonveg`, `jain_friendly:boolean`, `exclude_allergens:string[] count≤30`, `min_price:number≥0`, `max_price:number>0`, `min_rating:number≥0≤5`, `min_spice_level:integer≥0≤5`, `max_prep_minutes:integer>0`, `max_eta_minutes:integer>0`, `is_open:boolean`, `sort_by:price_asc/price_desc/rating/prep_time=rating`, `limit:integer≥1≤100=10`, `offset:integer≥0=0`
 
 `search_dishes {"city":"Mumbai","veg_type":"veg","max_price":300,"exclude_allergens":["peanut"],"query":"Veg Manchurian"}` → `{"dishes":[{"id":"D2287","price":"228.00"}]}`
 
@@ -53,14 +53,26 @@ Inspect ingredients and price. Permission `menus:read`. Result `DishResponse`. U
 
 `get_dish {"dish_id":"D2287"}` → `{"name":"Veg Manchurian (Regular)","allergens":["gluten","soy"]}`
 
+### `get_menu`
+
+Same handler, permissions, parameters, output and rejection rules as `get_restaurant_menu` below.
+
+`get_menu {"restaurant_id":"R092","query":"Veg Manchurian"}` → `{"dishes":[{"id":"D2287"}]}`
+
 ### `get_restaurant_menu`
 
 Read one menu. Permission `menus:read`. Result `DishSearchResponse`. Unknown merchant fails. Closed menus can be viewed.
 
 - Required `restaurant_id:string`
-- Optional `query:string length≤150`, `veg_type:veg/egg/nonveg`, `jain_friendly:boolean`, `exclude_allergens:string[] count≤30`, `min_price:number≥0`, `max_price:number>0`, `min_rating:number≥0≤5`, `max_prep_minutes:integer>0`, `sort_by:price_asc/price_desc/rating/prep_time=rating`, `limit:integer≥1≤100=20`, `offset:integer≥0=0`
+- Optional `query:string length≤150`, `veg_type:veg/egg/nonveg`, `jain_friendly:boolean`, `exclude_allergens:string[] count≤30`, `min_price:number≥0`, `max_price:number>0`, `min_rating:number≥0≤5`, `min_spice_level:integer≥0≤5`, `max_prep_minutes:integer>0`, `sort_by:price_asc/price_desc/rating/prep_time=rating`, `limit:integer≥1≤100=20`, `offset:integer≥0=0`
 
 `get_restaurant_menu {"restaurant_id":"R092","query":"Veg Manchurian"}` → `{"dishes":[{"id":"D2287"}]}`
+
+### `view_cart`
+
+Same handler, permissions, parameters, output and rejection rules as `get_cart` below.
+
+`view_cart {}` → `{"items":[],"total_items":0}`
 
 ### `get_cart`
 
@@ -69,6 +81,12 @@ Read or initialize own cart. Permission `cart:read`. Result `CartResponse`. Read
 No arguments.
 
 `get_cart {}` → `{"total_items":1,"subtotal":"228.00"}`
+
+### `add_to_cart`
+
+Same handler, permissions, parameters, output and rejection rules as `add_cart_item` below.
+
+`add_to_cart {"dish_id":"D2287","quantity":1}` → `{"total_items":1}`
 
 ### `add_cart_item`
 
@@ -102,6 +120,12 @@ Empty current cart. Permission `cart:write`. Result `CartResponse`. Requires wri
 No arguments.
 
 `clear_cart {}` → `{"items":[],"subtotal":"0.00"}`
+
+### `preview_order`
+
+No arguments. Permission `checkout:prepare`. POST /cart/preview rejects empty or conflicting carts and missing profiles. The pending ID cannot place an order. Show the review link only to the customer and wait for explicit approval. The five-minute expiry starts at preview. Above ₹2,000 the browser requires separate extra approval. An expired link requires a fresh review.
+
+`preview_order {}` → `{"status":"pending","confirmation_id":"<UUID>","expires_at":"<timestamp>","approval_url":"http://localhost:5173/approve/<hash>/<review-ref>"}`
 
 ### `preview_checkout`
 
@@ -142,6 +166,12 @@ Retrieve receipt. Permission `orders:read`. Result `OrderResponse`. Unknown or f
 - Required `order_id:uuid`
 
 `get_order {"order_id":"<order UUID>"}` → `{"total_amount":"228.00","eta_minutes":45}`
+
+### `track_order`
+
+Same handler, permissions, parameters, output and rejection rules as `get_order_status` below.
+
+`track_order {"order_id":"<UUID>"}` → `{"status":"PLACED"}`
 
 ### `get_order_status`
 
@@ -205,9 +235,9 @@ A question mark allows null. UUIDs, timestamps and decimals use strings. Additio
 
 ```text
 RestaurantSearchResponse { total:integer, limit:integer, offset:integer, restaurants:RestaurantResponse[] }
-RestaurantResponse { id:string, name:string, city:string, cuisine:string, description:string, lat:number, lng:number, rating:string, open_hours:string, is_open:boolean, price_band:integer, distance_km:number? }
+RestaurantResponse { id:string, name:string, city:string, cuisine:string, lat:number, lng:number, rating:string, open_hours:string, is_open:boolean, price_band:integer, distance_km:number? }
 DishSearchResponse { total:integer, limit:integer, offset:integer, dishes:DishResponse[] }
-DishResponse { id:string, restaurant_id:string, restaurant_name:string, restaurant_city:string, cuisine:string, name:string, veg_type:string, jain_friendly:boolean, allergens:string[], price:string, prep_minutes:integer, rating:string }
+DishResponse { id:string, restaurant_id:string, restaurant_name:string, restaurant_city:string, cuisine:string, name:string, veg_type:string, jain_friendly:boolean, allergens:string[], price:string, spice_level:integer, prep_minutes:integer, rating:string }
 CartResponse { id:uuid, user_id:uuid, restaurant_name:string?, restaurant_city:string?, restaurant_id:string?, version:integer, authorized_budget:string?, items:CartItemResponse[], total_items:integer, subtotal:string, budget_exceeded:boolean }
 CartItemResponse { id:uuid, dish_id:string, conflicts:string[], name:string, quantity:integer, unit_price:string, total_price:string }
 CheckoutResponse { cart_id:uuid, cart_version:integer, restaurant_id:string, items:CartItemResponse[], subtotal:string, total_amount:string, snapshot_hash:string, delivery_address:string, budget_exceeded:boolean, requires_extra_confirmation:boolean }
@@ -220,6 +250,7 @@ OrderStatusHistoryResponse { status:OrderStatus, message:string?, created_at:dat
 UserProfileResponse { delivery_city_supported:boolean, user_id:uuid, diet:UserDiet, allergens:string[], budget:string, city:string, address:string, latitude:number, longitude:number, updated_at:date-time }
 UserResponse { id:uuid, name:string, email:email }
 Preview = CheckoutResponse + { approval_url:string, next_steps:string }
+PendingPreview = Preview + { status:pending, confirmation_id:uuid, expires_at:date-time }
 Identity { user_id:uuid, auth_type:string, scopes:string[] }
 Health { status:string, service:string }
 DatabaseHealth { status:string, database:string }
@@ -229,10 +260,10 @@ DatabaseHealth { status:string, database:string }
 
 Use an ordinary account in Mumbai with a compatible profile. The evaluation account does not have a direct sign-in password. This sequence follows the required operations using their **registered** names.
 
-1. Call `search_restaurants` for Mumbai, then `get_restaurant_menu` for R092. Verify that the chosen dish is available and compatible.
-2. Call `add_cart_item` for D2287 once, then `get_cart`. Check quantity, subtotal and conflicts.
-3. Call `order_preview`. Show the customer the actual URL and summary. Never substitute its hash for an approval ID.
-4. The owner signs in, approves the exact review, checks extra consent if needed and copies the resulting ID.
-5. Call `place_order` once with that ID. Save the returned order ID. Use `get_order_status` for milestones and `get_orders` to check an uncertain result. Only call `cancel_order` on a new explicit cancellation request while eligible.
+1. Call `search_restaurants` for Mumbai, then `get_menu` for R092. Verify that the chosen dish is available and compatible.
+2. Call `add_to_cart` for D2287 once, then `view_cart`. Check quantity, subtotal and conflicts.
+3. Call `preview_order`. Keep the pending ID private. Show the customer the actual URL and summary. Never substitute its hash for an approval ID.
+4. The owner signs in, approves the exact review, checks extra consent if needed and verifies that the same ID is now approved.
+5. Call `place_order` once with that ID. Save the returned order ID. Use `track_order` for milestones and `get_orders` to check an uncertain result. Only call `cancel_order` on a new explicit cancellation request while eligible.
 
 The [registration modules](../mcp_server/app/tools) and [server](../mcp_server/app/server.py) define these tools. Genie filters the registry through its [executor](../genie/agent/tool_executor.py).

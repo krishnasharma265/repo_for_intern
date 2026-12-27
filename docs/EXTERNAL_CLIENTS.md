@@ -4,7 +4,7 @@ Use Streamable HTTP at `http://localhost:8001/mcp` on the Docker host. A cloud c
 
 ## What was verified
 
-The Python MCP SDK initialized a session, listed 22 tools and invoked authenticated tools using the exact evaluation contract during the submission audit. The [earlier checkout record](../PROGRESS.md) describes a loopback PKCE flow and browser approval. No fresh interactive Claude, Cursor or Inspector session was performed for this audit. The following are setup and acceptance instructions. Client menus can differ by version.
+The Python MCP SDK initialized a session, listed 27 tools and invoked authenticated tools using the exact evaluation contract during the submission audit. The [earlier checkout record](../PROGRESS.md) describes a loopback PKCE flow and browser approval. A new automated Chromium run verified the pending link and high-value consent. No fresh interactive Claude, Cursor or Inspector session was performed for this audit. The following are setup and acceptance instructions. Client menus can differ by version.
 
 ## Claude
 
@@ -20,7 +20,7 @@ Add a remote entry under `mcpServers` in Cursor's MCP settings or local project 
 {"mcpServers":{"twiggy":{"url":"http://localhost:8001/mcp"}}}
 ```
 
-Connect and finish the browser authorization if offered. Check that search_restaurants and preview_checkout are listed. If the installed version cannot complete OAuth, use the SDK probe to distinguish a client issue from a service issue. Do not commit bearer headers in project configuration.
+Connect and finish the browser authorization if offered. Check that search_restaurants and preview_order are listed. If the installed version cannot complete OAuth, use the SDK probe to distinguish a client issue from a service issue. Do not commit bearer headers in project configuration.
 
 ## MCP Inspector
 
@@ -28,18 +28,18 @@ With Inspector available, select Streamable HTTP and enter the endpoint. Use its
 
 ## Generic clients and automated checks
 
-Use [the runnable Python example](EVALUATION.md#token-and-discovery-probe) for the exact token request, SDK session and discovery. An ordinary login with target=mcp also works for the transport. A target=commerce bearer is for direct HTTP requests. SDK callers should inspect is_error and parse JSON text blocks. The live registry does not declare typed outputs.
+Use [the runnable Python example](EVALUATION.md#token-and-discovery-probe) for the exact token request, SDK session and discovery. An ordinary login with target=mcp also works for the transport. A target=commerce bearer is for direct HTTP requests. SDK callers should inspect is_error and parse JSON text blocks. The eight required tools return typed structured content as well.
 
 ## Completing a real approval
 
-Ask the assistant to search, check the menu, add only the chosen dish, review the cart and call order_preview. Verify that the link origin belongs to Twiggy. Sign in as the same owner, check the address, restaurant, lines, total and warnings, then select the required approval boxes and click **Confirm Order**. This page creates only an approval. Give its ID to the intended assistant and request place_order once. Check get_order_status using the returned order ID.
+Ask the assistant to search, check the menu, add only the chosen dish, review the cart and call preview_order. Keep the returned pending ID private. The last path segment is a separate review reference. Verify that the link origin belongs to Twiggy. Sign in as the same owner, check the address, restaurant, lines, total and warnings, then select the required approval boxes and click **Confirm Order**. This page creates only an approval. Verify that the ID matches the preview and request place_order once. Check track_order using the returned order ID.
 
-An evaluation account cannot use this browser handoff because its random password is unavailable. For an ordinary customer the ID expires after five minutes. A cart or profile change can invalidate it sooner. After a lost placement response, check get_orders before taking any other action.
+An evaluation account cannot use this browser handoff because its random password is unavailable. For an ordinary customer the ID expires five minutes after preview. Legacy order_preview and preview_checkout links create a new ID only upon approval. Share that ID only with the intended client. A cart or profile change can invalidate it sooner. After a lost placement response, check get_orders before taking any other action.
 
 ## Troubleshooting
 
 - **401** Check bearer audience, expiry and resource. Do not substitute an OAuth authorization code for an access token.
 - **403 or permission denied** Check grant scopes. A delegated token cannot approve checkout even with ordering permission.
 - **421** Check forwarded Host and the configured resource origin. Do not turn off DNS rebinding protection.
-- **No approval link or unknown tool** Refresh discovery. The registered names are preview_checkout and order_preview. The required preview_order is missing.
+- **No approval link or unknown tool** Restart the updated Commerce and MCP processes and refresh discovery. The required name is preview_order.
 - **Login loops or missing metadata** Check issuer scheme, exact callback, public DNS, TLS, browser cookies and the well-known routes. See [OAuth flow](AUTHENTICATION.md).

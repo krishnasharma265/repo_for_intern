@@ -49,6 +49,8 @@ class DishSearch(BaseModel):
         le=5
     )
 
+    min_spice_level: int | None = Field(default=None, ge=0, le=5)
+
     max_prep_minutes: int | None = Field(
         default=None,
         gt=0
@@ -82,6 +84,10 @@ class DishSearch(BaseModel):
         return self
 
 
+class DeliverySearch(DishSearch):
+    max_eta_minutes: int | None = Field(default=None, gt=0)
+
+
 class DishResponse(BaseModel):
 
     id: str
@@ -97,6 +103,7 @@ class DishResponse(BaseModel):
     allergens: list[str]
 
     price: Decimal
+    spice_level: int
     prep_minutes: int
     rating: Decimal
 

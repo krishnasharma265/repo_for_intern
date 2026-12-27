@@ -170,7 +170,7 @@ async def test_diet_schema_and_forwarding(name, monkeypatch):
     def register(fn):
         registered[fn.__name__] = fn
         return fn
-    dish_tools.register_dish_tools(SimpleNamespace(tool=lambda: register))
+    dish_tools.register_dish_tools(SimpleNamespace(tool=lambda **kwargs: register))
     upstream = AsyncMock(return_value={})
     monkeypatch.setattr(dish_tools, "commerce_get", upstream)
     for diet in ["veg", "egg", "nonveg", None]:
@@ -209,6 +209,7 @@ async def test_cart_execution_barrier(monkeypatch, failure, kind):
         "id": str(uuid4()), "user_id": str(uuid4()), "items": [], "version": 1,
         "total_items": 0, "subtotal": "0.00", "budget_exceeded": False,
     })
+    monkeypatch.setattr(engine, "food_preferences", AsyncMock(return_value=""))
     if kind == "iteration_limit":
         calls = [call("get_cart", {})]
         session.call_tool.return_value = cart
