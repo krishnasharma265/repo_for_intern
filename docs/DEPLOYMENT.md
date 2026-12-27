@@ -25,6 +25,12 @@ Postgres must pass pg_isready. commerce-migrate runs Alembic. oauth-migrate then
 
 The named volume twiggy_docker_data persists PostgreSQL. Back up existing data before migrations. For a fresh empty database only, run `docker compose exec backend python -m scripts.seed_database` after migration. The seeder upserts supplied IDs. Repeating it can overwrite catalog edits. Keep EVAL_ENABLED=false on any shared or public instance.
 
+## Vercel checkout approval links
+
+In the **MCP server** project serving `repo-for-intern-ulv5.vercel.app` (root `mcp_server`), set the Production variable `CHECKOUT_PUBLIC_BASE_URL=https://repo-for-intern-lga5.vercel.app`. Use the frontend origin alone, without quotes or an approval path. Redeploy MCP to load the setting. Commerce, Genie and the web project need no environment changes for this link.
+
+Request a fresh preview after deployment. Verify the hostname before opening the link. Discard links pointing to another site. `preview_checkout` and `order_preview` use `/approve/<snapshot>`. `preview_order` appends `/<approval_ref>`, a review reference distinct from the confirmation ID. Sign-in must return to the same review. Never share a full link in logs.
+
 ## Public boundary
 
 - Use the same stable HTTPS OAUTH_ISSUER in Commerce, OAuth and MCP. Set OAUTH_RESOURCE_URL to the exact public endpoint ending in /mcp. Compose maps it to OAuth's MCP_RESOURCE_URL. Set CHECKOUT_PUBLIC_BASE_URL to the public frontend origin. Keep the internal API and token verification URLs private.
