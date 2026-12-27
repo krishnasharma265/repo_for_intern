@@ -12,6 +12,8 @@ Open the web app, sign in, complete a delivery profile and start a conversation.
 
 ## MCP diagnostics
 
+Set MCP_SERVER_URL to an absolute HTTP or HTTPS endpoint such as `http://mcp_server:8001/mcp` in Docker. On Vercel use the public HTTPS endpoint including `/mcp`. Process environment values take precedence over dotenv. Genie trims outer whitespace and one matching pair of quotes, then rejects invalid URLs at startup. Startup diagnostics show the scheme, host and standard MCP path. Custom paths and query values are hidden. An UnsupportedProtocol error occurs before receiving an HTTP response. Check the effective endpoint and the deployment environment first.
+
 Genie creates a separate httpx2 client per turn for MCP SDK 2.4.1. Commerce sessions still use httpx. The SDK merges MCP headers into client defaults and negotiates the protocol during initialization. A 401 with authorization_present=True means the request carried a header. Check token freshness, MCP audience, issuer and the configured MCP endpoint. Never log the token or request body.
 
 Agent failure logs include the execution ID, exception types and stack locations. A missing profile can trigger the preference fallback after successful initialization. For vegetarian restaurant searches in a named city, Genie asks the model to group vegetarian dish matches by restaurant.

@@ -11,6 +11,15 @@ from config import settings
 logger = logging.getLogger(__name__)
 
 
+def _log_endpoint(url: httpx2.URL) -> None:
+    # Custom path segments and query strings may carry credentials.
+    path = url.path if url.path in ("", "/", "/mcp", "/mcp/") else "/[redacted]"
+    logger.info("MCP endpoint scheme=%s host=%s path=%s", url.scheme, url.host, path)
+
+
+_log_endpoint(httpx2.URL(settings.MCP_SERVER_URL))
+
+
 async def _log_http_failure(response: httpx2.Response) -> None:
     if response.is_error:
         request = response.request

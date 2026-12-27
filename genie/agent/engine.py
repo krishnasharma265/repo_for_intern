@@ -1,7 +1,10 @@
 import json
 import logging
+import re
 import traceback
 from pathlib import Path
+
+import httpx2
 
 from config import settings
 
@@ -46,6 +49,13 @@ def _safe_traceback(error: BaseException) -> str:
         for frame, line in traceback.walk_tb(error.__traceback__)
     ]
     trace = f"{type(error).__name__} [{' -> '.join(frames)}]"
+    if isinstance(error, httpx2.UnsupportedProtocol):
+        # Only preserve the two known httpcore2 messages, never arbitrary URLs.
+        message = str(error)
+        if message == "Request URL is missing an 'http://' or 'https://' protocol." or re.fullmatch(
+            r"Request URL has an unsupported protocol '[a-z][a-z0-9+.\-]{0,31}://'\.", message
+        ):
+            trace += f" {message}"
     if isinstance(error, BaseExceptionGroup):
         trace += "\n" + "\n".join(_safe_traceback(child) for child in error.exceptions)
     return trace
