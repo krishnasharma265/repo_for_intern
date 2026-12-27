@@ -1,5 +1,7 @@
 # System architecture
 
+See [current architecture](../ARCHITECTURE.md) for provider selection, OAuth and checkout. The notes below describe the earlier frontend integration.
+
 ```mermaid
 flowchart LR
   U[API client] -->|Commerce JWT and JSON| C[Commerce]

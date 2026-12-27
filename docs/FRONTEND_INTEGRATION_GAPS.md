@@ -1,6 +1,6 @@
 # Frontend integration gaps
 
-External MCP approval uses the protected `/approve/:snapshot` page. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](../README.md#external-mcp-checkout).
+External MCP approval uses the protected `/approve/:snapshot` page. Login preserves the validated path. The page requests a fresh Commerce preview and only returns an approval ID. The built-in Genie card continues to confirm and place. See [setup](EXTERNAL_CLIENTS.md#completing-a-real-approval).
 
 ## Checkout preview verification
 
@@ -48,7 +48,7 @@ No native client was verified in this phase. SDK requests with Claude and local 
 | High | `backend/routes/genie.py` accepts owner-authored turns including tool messages. `genie/agent/tool_executor.py` permits clear_cart without independent consent proof. | Treat history as untrusted and require verified intent for destructive actions. Review persistence permissions. | Yes for server enforcement |
 | Medium | `genie/routes/chat.py` saves memory after side effects. `backend/services/genie_service.py` can reject a stale turn and returns only ten recent turns. | Serialize requests per session, handle unsaved memory and reconcile cart and orders. Add pagination if full history is required. | No for recovery, yes for older turns |
 | Medium | `genie/agent/engine.py` emits metadata for generic tools. `genie/routes/chat.py` offers no stream replay or cancellation endpoint. | Use HTTP reads for cards, abort fetch and reconcile after interruption. | No for fallback, yes for replay or generic result events |
-| Medium | `backend/routes/order.py` and `backend/workers/order_simulator.py` provide polling and simulated progress only. No cancellation, payment or courier stream is mounted. | Label simulation, poll status and omit unavailable actions. | No for polling, yes for additional features |
+| Medium | `backend/routes/order.py` and `backend/workers/order_simulator.py` provide polling and simulated progress only. No payment or courier stream is mounted. | Label simulation, poll status and omit unavailable actions. | No for polling, yes for additional features |
 | Medium | `backend/services/confirmation_service.py` and `backend/workers/order_simulator.py` use local constants despite similar settings in `backend/core/config.py`. | Use returned flags and expiry. Verify actual simulator timing. Align settings before relying on overrides. | Yes for configurable behavior |
 
 ## Phase 6.8 discovery investigation
@@ -85,6 +85,6 @@ The browser observes its active Genie stream and explicit Commerce reads. There 
 
 ## Phase 6.11 order verification and remaining risks
 
-- Commerce exposes no cancellation route and MCP registers no cancellation tool. CANCELLED is displayable. The simulator cannot produce it. No refunds, payment processing, GPS or live courier data are available.
+- Commerce now exposes cancellation and MCP registers cancel_order. See [current contracts](MCP_TOOLS.md). CANCELLED is displayable. The simulator cannot produce it. No refunds, payment processing, GPS or live courier data are available.
 - Phase 8.1 removed the shadowed simulator function. The active implementation separates catch-up timestamps by microseconds. The live cycle recorded each milestone once. Separate status and history reads may straddle a transition. Invalid snapshots leave the last known UI intact.
 - Catalog names may change. Offset pagination can shift during new placements. Refresh history to resynchronize. There is still no direct confirmation lookup. Live recovery verified one placement after a dropped response, with no replay.

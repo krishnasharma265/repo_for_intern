@@ -1,0 +1,12 @@
+# Technical walkthrough
+
+1. **Why keep confirmation in code?** A model can invent an ID or repeat a request. Commerce checks who approved which version and amount, locks the cart, expires consent after five minutes and enforces a unique order per confirmation. [Checkout flow](../ARCHITECTURE.md)
+2. **When does Genie ask?** The prompt asks the model to clarify ambiguity. The engine can read a menu or execute a permitted cart edit. The model can still ask unnecessary questions. Placement stays outside its tool set. [Agent loop](GENIE.md)
+3. **What failed in evaluation?** Case 11 used clarification wording without a final question mark. The scorer now recognizes additional phrases and routes uncertain outcomes to review. The regression test protects that distinction. [Evidence](EVALUATION.md#earlier-recorded-run)
+4. **How does an assistant log in?** It discovers the issuer, identifies its client, uses authorization code with PKCE and receives a scoped resource token after login and consent. MCP exchanges authority for a short Commerce call. [Authentication](AUTHENTICATION.md)
+5. **Can an assistant choose another account?** The verified subject determines the owner. Commerce filters orders and carts by user. Knowing an order ID grants no access.
+6. **What stops unsafe food?** Commerce compares diet, Jain eligibility and stored tags on writes and checkout. Show the [peanut alias failure](GUARDRAILS.md) as well as the exact-match rejection.
+7. **What about a hostile restaurant description?** The prompt labels tool data untrusted. The allowlist and direct approval boundary limit actions. They cannot guarantee that the model ignores instructions in prose.
+8. **How does delivery advance?** The [worker](../backend/workers/order_simulator.py) checks elapsed time every five seconds. From PLACED the thresholds are 10 seconds for ACCEPTED, 25 for PREPARING, 60 for OUT_FOR_DELIVERY and 120 for DELIVERED. The browser polls for persisted changes.
+9. **How do containers connect?** Compose DNS resolves service names such as backend and mcp_server. Containers reach postgres on 5432. The host uses 5439 by default. Public OAuth identifiers must match the addresses clients actually use. [Setup](SETUP.md)
+10. **How does grading start?** Enable evaluation privately, request a fresh token and initialize Streamable HTTP at /mcp with that bearer. List tools before attempting writes. The [probe](EVALUATION.md#token-and-discovery-probe) identifies the five missing names and absent output schemas.

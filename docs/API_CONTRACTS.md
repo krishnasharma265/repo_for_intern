@@ -4,7 +4,7 @@ These tables combine runtime `app.openapi()` output with handler and service ins
 
 **Checkout requires revision `f37c9927a481`.** Read `GET /cart/checkout`, display the returned lines, delivery address and exact total, then collect explicit consent. Send cart_version, snapshot_hash, approved_amount (the exact total), confirmed=true and extra_confirmation when required to `POST /cart/confirm`. Submit its confirmation_id to `POST /orders` before expiry. The direct Commerce owner can recover the original order with the same ID. Delegated clients receive 409 on reuse, including concurrent replay. Check order history after uncertain placement. A different approval for a previously ordered cart fails version validation. On 409 review the current cart again. The order detail and status contracts both expose eta_minutes.
 
-No refresh, logout, cancellation, payment, full transcript pagination or push tracking routes were found. See [browser authentication](SECURITY.md).
+Commerce cancellation is covered in [the current route list](COMMERCE_API.md). No refresh, logout, payment, full transcript pagination or push tracking routes were found. See [browser authentication](SECURITY.md).
 
 ## Reading the tables
 

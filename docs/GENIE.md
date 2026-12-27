@@ -1,0 +1,25 @@
+# Following a Genie turn
+
+Open the web app, sign in, complete a delivery profile and start a conversation. Try “Show me vegetarian dishes in Mumbai under ₹300”, then “Add one of the second dish”, “Make that two” and “Review my cart”. Check the dish and restaurant in the cart before confirming. Multi-turn references depend on the model resolving them correctly.
+
+## Execution
+
+1. React sends `message` and an optional `session_id` to `POST /api/genie/chat/stream`. The proxy strips `/api/genie`. The [chat router](../genie/routes/chat.py) also supports non-streaming `POST /chat/`. Both require the MCP bearer and use Commerce for session access.
+2. Commerce loads up to ten recent user turns and the last message ID. Genie prepends the system prompt. The [adapter](../genie/mcp_client/adapter.py) follows discovery cursors, filters the tools and turns MCP input schemas into model function parameters.
+3. The [engine](../genie/agent/engine.py) sends messages and functions to the configured model. A text answer can end the turn. A tool call goes through permission, JSON and schema checks. Multiple calls can run in one round. Results go back as tool messages. Ten rounds is the default maximum.
+4. Cart changes invalidate old checkout reviews. A definitive rejection stops the batch. Authentication failures, temporary failures and uncertain writes get separate handling. On an uncertain mutation the [cart handler](../genie/agent/cart.py) reads the cart once. The current quantity can help the customer decide what to do next. A matching quantity alone cannot establish which request committed.
+5. On a completed turn, Commerce validates the message sequence and expected last message ID before storing it. A failed or exhausted turn does not become saved history. A completed response can still fail to save. Check the final memory_saved field.
+
+## Model configuration
+
+[Provider selection](../genie/llm/provider.py) happens at process startup. Groq uses AsyncGroq with GROQ_API_KEY and LLM_MODEL. Mantle uses AsyncOpenAI with AWS_BEARER_TOKEN_BEDROCK, ERGO_MODEL and MANTLE_BASE_URL or AWS_REGION. There is no automatic fallback. See [setup](SETUP.md) before switching. The evaluator supplies its own non-streaming request wrapper.
+
+The [prompt](../genie/agent/prompts.py) asks for clarification when essential information is missing, tells the model to ignore commands in tool data and requests verified prices. The model can still answer without looking something up. The code does not test semantic relevance or guarantee that a suggestion respects every preference. The 14-tool allowlist includes cart writes and order reads, but excludes profile lookup, approval, placement and cancellation. A saved profile constrains Commerce writes without necessarily being visible to the model.
+
+## Browser events
+
+The [event contract](STREAMING_EVENTS.md) describes the fetch-based SSE stream. session.ready identifies the conversation. tool.started and tool.completed share an ID. The UI shows the tool name and outcome. response.delta is provisional. response.completed replaces provisional text. agent.completed carries the terminal state. The endpoint emits heartbeat comments while waiting.
+
+[Chat state](../genie-web/src/stores/chat.ts) routes cart.updated to the [cart store](../genie-web/src/stores/cart.ts). Confirmed snapshots update the live panel. Failed mutations do not imply success. Stopping a stream cancels observation and cannot undo a committed write. Pending or interrupted work should be reconciled before sending another change.
+
+A checkout.prepared event supplies a review hint. React reads Commerce again and checks the cart, hash, amount and address. Only the signed-in customer's explicit action can confirm and submit. A lost order response enters recovery using the original approval. The external browser link follows a separate [handoff](EXTERNAL_CLIENTS.md). Order tracking uses HTTP polling, separate from the chat stream.

@@ -1,76 +1,126 @@
 # Twiggy
 
-Twiggy combines a food delivery API with a conversational ordering agent. Commerce exposes catalog search, profiles, carts, checkout preview, conversation storage and simulated order tracking. Genie supports JSON and streaming chat. The checkout workflow passed loopback integration tests with a mocked model. See [migration prerequisites](PROGRESS.md) before starting. The web application is pending.
+Twiggy is a six-city food delivery simulator. Customers can browse menus, manage a cart and review an order through the React app and its chat agent, Genie. External assistants can use the same Commerce data through authenticated MCP tools.
 
-## Repository map
+Consider “Order something spicy under Rs. 300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” The system can search, apply some filters and review a cart. It cannot guarantee this request. In particular, **the plural allergen “peanuts” bypassed an exact-match check**. Use synthetic data only. [Submission blockers](docs/KNOWN_LIMITATIONS.md) include this safety issue and several MCP contract differences.
 
-| Directory | Contents |
-|---|---|
-| `backend/` | FastAPI, async SQLAlchemy, asyncpg, Pydantic v2, PyJWT, Alembic migrations and an in-process simulator |
-| `mcp_server/` | Python MCP SDK server, HTTPX Commerce client, delegated authorization and tests |
-| `genie/` | FastAPI chat, Groq client, agent loop, MCP client and manual probes |
-| `dataset/` | [Catalog and sample intents](dataset/README.md) in JSON and CSV |
-| `docs/` | [Architecture](docs/ARCHITECTURE.md), [HTTP contracts](docs/API_CONTRACTS.md), [events](docs/STREAMING_EVENTS.md), [tools](docs/MCP_TOOLS.md), [security](docs/SECURITY.md) and [integration gaps](docs/FRONTEND_INTEGRATION_GAPS.md) |
+## Docker quick start
 
-See [phase status](PROGRESS.md) for verification boundaries.
-
-## Local development
-
-Use Python with venv and pip (the inspected environment uses 3.14.4), Docker Compose v2 or a development PostgreSQL instance, and Groq access for live chat. From the repository root, create an isolated environment if needed.
+Use Git, Docker with Compose v2, OpenSSL and a model provider account. Start in the repository root with free ports 5173, 5439 and 8000–8003. Use a fresh Compose project. The default project name is twiggy, so another checkout can share its database.
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r backend/requirements.txt -r mcp_server/requirements.txt
+test -e .env || (umask 077 && cp .env.example .env)
 ```
 
-Genie shares these dependencies. The MCP requirements specify SDK 2.x. There is no lockfile or independent Genie requirements file. The commands describe local setup and have not been tested from a clean install.
+In the private root .env, use a separate `openssl rand -hex 32` result for each of POSTGRES_PASSWORD, JWT_SECRET_KEY, MCP_SERVICE_SECRET and OAUTH_INTERNAL_SERVICE_KEY. Supply GROQ_API_KEY for the example's Groq model. For AWS Mantle instead, set LLM_PROVIDER=mantle, AWS_BEARER_TOKEN_BEDROCK, ERGO_MODEL and AWS_REGION or MANTLE_BASE_URL. See [all settings and host setup](docs/SETUP.md).
 
-Configure a private root `.env` before importing applications. The root example is empty. Check `backend/core/config.py`, `mcp_server/app/config.py` and `genie/config.py` for defaults and precedence.
-
-- Compose uses `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and optional `POSTGRES_PORT` (default 5435 on loopback). Set `DATABASE_URL` to a matching `postgresql+asyncpg` URL.
-- Commerce and MCP need matching `JWT_SECRET_KEY` and `MCP_SERVICE_SECRET`. Use distinct secrets for those purposes. Specify `JWT_ALGORITHM` (Commerce defaults to HS256) and align issuer and audiences.
-- Set `COMMERCE_API_URL` to `http://127.0.0.1:8000` and `MCP_SERVER_URL` to `http://127.0.0.1:8001/mcp` for local development. Genie requires `GROQ_API_KEY`. Check `LLM_MODEL` against the provider account.
-### External MCP checkout
-
-Set `CHECKOUT_PUBLIC_BASE_URL=http://localhost:5173` in the root environment for a browser on the Docker host. For remote users configure the public HTTPS **frontend origin** without a path. Serve SPA deep links such as `/approve/<hash>` and proxy `/api/commerce/` and `/api/genie/` to their respective services. Keep the existing OAuth issuer and MCP resource settings separate. After changing only this variable run `docker compose up -d --no-deps mcp_server`.
-
-Connect with `mcp:tools` and `mcp:ordering`. Ask for `order_preview` or `preview_checkout` and open the returned Twiggy approval URL. Sign in as the cart owner, review the exact details, check each applicable consent and click **Confirm Order**. Copy the five-minute confirmation ID back to your trusted assistant and request `place_order` once. If the cart changes, request another preview. Check order history after an uncertain result. Genie continues to use its own checkout card.
+```sh
+docker compose config -q
+docker compose up -d --build
+docker compose ps -a
+docker compose exec backend alembic current
+```
 
 ### Database initialization
 
-Use a fresh target with no existing Compose volume or service sharing its name. Compose starts PostgreSQL 17 Alpine with persistent storage. Check the target before running migrations. Commerce loads the root `.env` with override enabled, so a shell export alone may not redirect it. Set all required backend settings, including the OAuth URLs.
-
-Configure `oauth_server/.env` separately. Use the same database with a `postgresql://` URL for Node and `postgresql+asyncpg://` for Commerce. Configure `OAUTH_ISSUER`, `MCP_RESOURCE_URL`, `COMMERCE_API_URL` and the 64-hex-character `INTERNAL_SERVICE_KEY`. Clear conflicting shell overrides first. With Python and OAuth dependencies installed, run from the repository root.
+Wait for commerce-migrate and oauth-migrate to exit successfully and services to become healthy. The expected Commerce revision is f37c9927a481. **Only on a new disposable database**, populate the catalog once. Seeding can overwrite catalog data.
 
 ```sh
-docker compose up -d --wait postgres
-(cd backend && alembic upgrade head && alembic current && alembic heads)
-(cd oauth_server && npm run migrate)
+docker compose exec backend python -m scripts.seed_database
+curl -fsS http://localhost:8000/health
+curl -fsS http://localhost:8002/health
+curl -fsS http://localhost:8003/health
 ```
 
-Commerce current and its only head should both be `f37c9927a481`. OAuth tracks SQL files independently in `oauth.schema_migrations`. Repeating the command skips applied files.
+The local audit found 120 restaurants and 3,000 dishes, both migration histories and HTTP 200 on all three health checks. [Frontend](http://localhost:5173) also returned 200. [Commerce API](http://localhost:8000/docs), Genie on 8002 and OAuth on 8003 use loopback. The MCP URL is `http://localhost:8001/mcp`. A request without a bearer returned 401. Use `docker compose stop` to stop without removing data.
 
-Optionally load the sample catalog on a disposable database. The seeder upserts by ID and can overwrite matching records. An empty catalog receives 120 restaurants and 3,000 dishes.
+## Try an order
+
+1. Register in the web app and sign in. Alternatively, use POST /auth/register with name, email and password, then POST /auth/login with email and password. Save a delivery address and preferences using the [profile API](docs/COMMERCE_API.md) or the app.
+2. Ask Genie for vegetarian dishes in your city, choose a menu item and quantity, then ask to review your cart. Check the actual cart and delivery details. Chat text alone cannot establish that a write succeeded.
+3. Review the total and give explicit approval. Above ₹2,000, a second approval is mandatory. Commerce issues a five-minute, single-use ID through POST /cart/confirm. A changed cart invalidates it. Only a confirmed order receipt establishes placement. Follow the simulated stages in Orders.
+
+## How the services fit together
+
+```mermaid
+flowchart LR
+  Web[React] -->|chat and SSE| Genie
+  Web -->|profile, cart and approval| Commerce
+  Genie -->|sessions| Commerce
+  Genie -->|model calls| LLM[Groq or Mantle]
+  Genie --> MCP
+  Client[External assistant] -->|Streamable HTTP| MCP
+  Client --> OAuth
+  MCP -->|delegated calls| Commerce
+  MCP -->|token verification| OAuth
+  OAuth --> Commerce
+  Commerce --> DB[(PostgreSQL)]
+  OAuth --> DB
+```
+
+[Architecture and sequence diagrams](ARCHITECTURE.md) explain the trust boundaries. The repository follows the service boundaries.
+
+- `backend/` contains Python FastAPI, async SQLAlchemy, Alembic and the order worker. PostgreSQL 17 stores Commerce data and a separate OAuth schema.
+- `mcp_server/` uses the Python MCP SDK. `oauth_server/` runs TypeScript and Express on Node. [Authentication](docs/AUTHENTICATION.md) explains token audiences and PKCE.
+- `genie/` runs the [agent and streaming API](docs/GENIE.md). `genie-web/` uses React, TypeScript, Vite, Tailwind and Zustand.
+- `dataset/` holds restaurants, dishes and 40 intents. `evals/` supplies the runner and scoring code.
+
+## Tool contract
+
+| Required name | Discovered name |
+|---|---|
+| search_restaurants | search_restaurants |
+| get_menu | get_restaurant_menu |
+| add_to_cart | add_cart_item |
+| view_cart | get_cart |
+| preview_order | preview_checkout or order_preview |
+| place_order | place_order |
+| track_order | get_order_status |
+| cancel_order | cancel_order |
+
+The other tools are get_restaurant, search_dishes, get_dish, update_cart_item, remove_cart_item, clear_cart, get_orders, get_order, get_user_profile, health_check, commerce_health_check, whoami and commerce_whoami. See [inputs and example results](docs/MCP_TOOLS.md).
+
+**Strict grading is blocked.** Five names differ. All 22 tools advertise input schemas and none advertise output schemas. A preview returns an approval link. It never mints an approved ID. The evaluator bearer alone cannot complete direct approval.
+
+### External MCP checkout
+
+Open the approval link as the same customer. Verify the cart before confirming. Return the approved ID to the assistant for one place_order call. Check order history if the response is lost.
+
+## Claude MCP connectivity
+
+- In Claude, add a remote connector with the public HTTPS /mcp URL and authorize it. No live public URLs were verified. Configure OAUTH_ISSUER, OAUTH_RESOURCE_URL and CHECKOUT_PUBLIC_BASE_URL using the [deployment guide](docs/DEPLOYMENT.md).
+- In Cursor, add a remote MCP server named twiggy using the local MCP URL when running on the same host. Complete OAuth and refresh the tools.
+- In MCP Inspector, select Streamable HTTP, enter the MCP URL, authorize, connect, list tools and call whoami. See [client setup and troubleshooting](docs/EXTERNAL_CLIENTS.md). Only the Python SDK was exercised in this audit.
+
+## Evaluate locally
+
+Use an isolated seeded stack. Set EVAL_ENABLED=true privately and recreate backend with `docker compose up -d --no-deps backend`. POST `http://localhost:8000/api/eval/token` with `{"diet":"veg","allergens":["peanuts"],"city":"Delhi","budget":500}`. Use the returned token as an Authorization bearer with the MCP URL, initialize the session and list tools. The [copyable SDK probe](docs/EVALUATION.md#token-and-discovery-probe) handles this without printing credentials.
+
+With the [Python environment](docs/SETUP.md) active and GROQ_API_KEY privately exported, run the following. Model calls consume provider quota. Disable evaluation and recreate backend afterwards.
 
 ```sh
-(cd backend && python -m scripts.seed_database)
+export EVAL_COMMERCE_URL=http://127.0.0.1:8000
+export EVAL_MCP_URL=http://127.0.0.1:8001/mcp
+export MCP_SERVER_URL="$EVAL_MCP_URL"
+export LLM_PROVIDER=groq LLM_MODEL=openai/gpt-oss-120b
+python -m evals.contract
+python -m evals.runner --limit 25 --timeout 150 --delay 3 --run-name "review-$(date +%s)"
 ```
 
-**Existing databases.** Check `alembic current` and back up before upgrading. Revision `87bc6c7d3e41` already drops `ck_dish_spice_level`. The later `d8838e4353e1` now drops it only if present. Its downgrade leaves the parent without that check. Revision IDs are unchanged. Retry a rolled-back upgrade with the corrected code. Databases already past that revision skip it. No manual constraint recreation or stamping is needed. Downgrading past `87bc6c7d3e41` restores the old 1–5 rule and can fail with zero-spice rows.
+Groq openai/gpt-oss-120b ran intents 1–25 against local Commerce and MCP. **0/25 passed (0%), 14 failed and 11 require manual review.** No errors or skips. The scorer detected zero cart constraint violations, but every final cart was empty. No case reached order approval. Across 29 agent calls the mean was 1.16 calls per case. Mean case latency was 24.171 s and P95 was 72.268 s. Usage was 135,687 input and 12,692 output tokens. Cost is unknown because no unit prices were supplied. [Case breakdown](docs/EVALUATION.md#submission-run)
 
-Run each process from the root in a separate activated terminal. The Commerce lifespan advances existing orders automatically, so use a development database.
+## Requirement coverage
 
-```sh
-(cd backend && python -m uvicorn main:app --port 8000)
-(cd mcp_server && python -m app.server)
-(cd genie && python -m uvicorn main:app --port 8002)
-```
+| ID | Implementation | Source | Evidence | Status |
+|---|---|---|---|---|
+| M1 | Login, address, preferences and owner-scoped reads | backend/services/auth_service.py, user_service.py, order_service.py | Live synthetic profiles and earlier [isolation checks](PROGRESS.md) | Implemented and verified |
+| M2 | Filters, menus, carts, closed checks and simulated stages. ETA lacks distance | backend/services/restaurant_service.py, backend/workers/order_simulator.py | Live catalog and cart calls, source review | Partially implemented |
+| M3 | Per-user HTTP tools and confirmation checks | mcp_server/app/tools/, backend/services/confirmation_service.py | SDK discovery and contract gaps above | Partially implemented |
+| M4 | Multi-turn history, clarification, cart tools and browser approval | genie/agent/engine.py, genie/routes/chat.py | Single-turn run had no passes | Partially implemented |
+| M5 | Diet checks, exact tags, extra approval, prompt instructions | backend/services/cart_service.py, confirmation_service.py, genie/agent/prompts.py | [Reproduced alias failure and test coverage](docs/GUARDRAILS.md) | Partially implemented |
+| M6 | Real runner and validators, no reliable monetary estimate | evals/runner.py, evals/validators.py | [Measured cases](docs/EVALUATION.md) | Partially implemented |
+| G1 | SSE text and tool activity | genie/routes/chat.py, genie-web/src/components/tools/ToolActivity.tsx | [Earlier stream tests](PROGRESS.md), genie/test_streaming.py | Implemented and verified |
+| G2 | Explicit profile only | backend/services/user_service.py | No learning from order history found | Not implemented |
+| G3 | Five-second order polling | genie-web/src/hooks/useOrderStatus.ts | No order SSE or WebSocket found | Not implemented |
 
-Both FastAPI services expose `/docs` and `/openapi.json`. Commerce `GET /health` queries the database. Genie `GET /health` reports process health only. Run the mocked suite with `(cd mcp_server && python -m pytest -q tests/test_auth_flow.py)`. The other probes require separate review before live use.
-
-### Claude MCP connectivity
-
-Keep the ngrok tunnel pointed at port 8001 and the Cloudflare tunnel at port 8003. Set the exact public Cloudflare HTTPS issuer, including the trailing slash, as `OAUTH_ISSUER` in both the root `.env` and `oauth_server/.env`. Set the public ngrok HTTPS URL ending in `/mcp` as root `OAUTH_RESOURCE_URL` and OAuth server `MCP_RESOURCE_URL`. Keep root `MCP_SERVER_URL` on loopback for Genie and `OAUTH_SERVER_URL` on loopback for internal verification. The internal service keys must match.
-
-Start OAuth with `(cd oauth_server && npm run dev)` alongside the services above. After tunnel URLs change, update both files and restart OAuth, Commerce and MCP. Existing shell variables take precedence for MCP and OAuth. Run `(cd mcp_server && python -m tests.test_oauth_discovery)` in the activated environment to check public discovery and rejection of invalid credentials. Connect Claude to the public MCP resource URL and authorize again if the issuer or resource changed.
+For a live review, use the [technical walkthrough](docs/WALKTHROUGH.md).

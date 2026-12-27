@@ -2,7 +2,7 @@
 
 **Phase 6.12.2 implementation** · Use the [current semantic tokens and shared patterns](refinement/DESIGN_SYSTEM.md) for new work. Earlier compositions and values below record the original direction. The implemented shell retains 256px navigation, a 76px rail, a 312–340px cart and a 680px reading column. Existing native controls, focus ownership and scroll behavior remain in place.
 
-Orange actions use charcoal labels, secondary copy uses #52525B and essential field edges use #71717A. Disabled actions use explicit neutral colors. Use visible text for every state, a separated 3px focus outline and reduced-motion-safe feedback. See [remaining screen work](refinement/IMPLEMENTATION_PLAN.md#foundation-handoff).
+Orange actions use charcoal labels, secondary copy uses #52525B and essential field edges use #71717A. Disabled actions use explicit neutral colors. Use visible text for every state, a separated 3px focus outline and reduced-motion-safe feedback. See [remaining screen work](refinement/IMPLEMENTATION_PLAN.md#original-6122-handoff).
 
 Make Genie the starting point. Keep “Browse food” within reach for customers who prefer direct selection. Use a warm neutral canvas, crisp white work areas, charcoal text and orange for the most important next action. Avoid gradients, decorative motion, fake dish photography and visual clutter.
 
