@@ -1,0 +1,19 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/commerce/:path*",
+      "destination": "https://YOUR-COMMERCE-URL/:path*"
+    },
+    {
+      "source": "/api/genie/:path*",
+      "destination": "https://YOUR-GENIE-URL/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

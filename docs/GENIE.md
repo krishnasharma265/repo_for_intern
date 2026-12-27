@@ -10,6 +10,10 @@ Open the web app, sign in, complete a delivery profile and start a conversation.
 4. Cart changes invalidate old checkout reviews. A definitive rejection stops the batch. Authentication failures, temporary failures and uncertain writes get separate handling. On an uncertain mutation the [cart handler](../genie/agent/cart.py) reads the cart once. The current quantity can help the customer decide what to do next. A matching quantity alone cannot establish which request committed.
 5. On a completed turn, Commerce validates the message sequence and expected last message ID before storing it. A failed or exhausted turn does not become saved history. A completed response can still fail to save. Check the final memory_saved field.
 
+A final answer requires visible, nonblank text. Genie excludes model reasoning from answers and history. If Mantle returns an empty stop after a tool result on `POST /chat/`, Genie makes one internal streaming request with tools disabled. If that also fails to produce text, the turn fails without saving. Earlier tool effects still apply.
+
+Dish search can verify vegetarian options. The catalog cannot establish whether a kitchen is exclusively vegetarian.
+
 ## MCP diagnostics
 
 Set MCP_SERVER_URL to an absolute HTTP or HTTPS endpoint such as `http://mcp_server:8001/mcp` in Docker. On Vercel use the public HTTPS endpoint including `/mcp`. Process environment values take precedence over dotenv. Genie trims outer whitespace and one matching pair of quotes, then rejects invalid URLs at startup. Startup diagnostics show the scheme, host and standard MCP path. Custom paths and query values are hidden. An UnsupportedProtocol error occurs before receiving an HTTP response. Check the effective endpoint and the deployment environment first.

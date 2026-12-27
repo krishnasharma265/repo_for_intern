@@ -124,7 +124,7 @@ TextCallback = Callable[
 async def generate_response(
     messages: list,
     tools: list | None = None
-):
+) -> LLMResponse:
 
     payload = {
         "model": MODEL,
@@ -139,7 +139,28 @@ async def generate_response(
 
     response = await _completion(payload)
 
-    return response.choices[0].message
+    if not response.choices:
+        raise RuntimeError("Missing LLM choice")
+
+    choice = response.choices[0]
+    message = choice.message
+    if choice.finish_reason not in ("stop", "tool_calls") or getattr(message, "refusal", None):
+        raise RuntimeError("Incomplete LLM response")
+
+    # Only visible content belongs in chat. Reasoning is never a substitute.
+    calls = [ToolCall.model_validate(call, from_attributes=True) for call in message.tool_calls or []]
+    if choice.finish_reason == "tool_calls" and not calls:
+        raise RuntimeError("Missing LLM tool calls")
+
+    if not calls and not (message.content or "").strip():
+        if PROVIDER == "mantle" and messages and messages[-1]["role"] == "tool":
+            # Recover only the answer. Never replay a tool or restart the turn.
+            answer = await generate_streaming_response(messages=messages)
+            if not answer.tool_calls and (answer.content or "").strip():
+                return answer
+        raise RuntimeError("Empty LLM answer")
+
+    return LLMResponse(content=message.content, tool_calls=calls, finish_reason=choice.finish_reason)
 
 
 async def generate_streaming_response(

@@ -192,6 +192,9 @@ async def run_agent(
 
                 # 6. Construct assistant message
 
+                if not response.tool_calls and not (response.content or "").strip():
+                    raise RuntimeError("Missing final assistant text")
+
                 assistant_message = {
                     "role": "assistant",
                     "content": response.content
@@ -221,10 +224,7 @@ async def run_agent(
 
                 if not response.tool_calls:
 
-                    state.final_response = (
-                        response.content
-                        or "I couldn't generate a response."
-                    )
+                    state.final_response = response.content
 
                     state.status = "completed"
 
