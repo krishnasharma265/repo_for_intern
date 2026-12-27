@@ -427,6 +427,9 @@ async function startServer(): Promise<void> {
 // Entry point
 // ============================================
 
+export default app;
+
+if (process.env.VERCEL !== "1") {
 startServer().catch(async (error) => {
 
     console.error(
@@ -449,3 +452,4 @@ startServer().catch(async (error) => {
     }
 
 });
+}
