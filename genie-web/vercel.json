@@ -1,19 +1,91 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/commerce/:path*",
-      "destination": "https://YOUR-COMMERCE-URL/:path*"
+      "source": "/api/commerce/health",
+      "destination": "https://repo-for-intern.vercel.app/health"
     },
     {
-      "source": "/api/genie/:path*",
-      "destination": "https://YOUR-GENIE-URL/:path*"
+      "source": "/api/commerce/auth/register",
+      "destination": "https://repo-for-intern.vercel.app/auth/register"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/api/commerce/auth/login",
+      "destination": "https://repo-for-intern.vercel.app/auth/login"
+    },
+    {
+      "source": "/api/commerce/auth/me",
+      "destination": "https://repo-for-intern.vercel.app/auth/me"
+    },
+    {
+      "source": "/api/commerce/users/:path*",
+      "destination": "https://repo-for-intern.vercel.app/users/:path*"
+    },
+    {
+      "source": "/api/commerce/restaurants/:path*",
+      "destination": "https://repo-for-intern.vercel.app/restaurants/:path*"
+    },
+    {
+      "source": "/api/commerce/dishes/:path*",
+      "destination": "https://repo-for-intern.vercel.app/dishes/:path*"
+    },
+    {
+      "source": "/api/commerce/cart/:path*",
+      "destination": "https://repo-for-intern.vercel.app/cart/:path*"
+    },
+    {
+      "source": "/api/commerce/orders/:path*",
+      "destination": "https://repo-for-intern.vercel.app/orders/:path*"
+    },
+    {
+      "source": "/api/commerce/genie/sessions/:path*",
+      "destination": "https://repo-for-intern.vercel.app/genie/sessions/:path*"
+    },
+    {
+      "source": "/api/genie/health",
+      "destination": "https://repo-for-intern-4ywa.vercel.app/health"
+    },
+    {
+      "source": "/api/genie/chat/stream",
+      "destination": "https://repo-for-intern-4ywa.vercel.app/chat/stream"
+    },
+    {
+      "source": "/login",
       "destination": "/index.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/chat/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/orders/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/approve/:path*",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ]
 }
